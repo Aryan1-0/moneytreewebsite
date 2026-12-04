@@ -1,7 +1,10 @@
 import Navbar from '../components/layout/Navbar'
 import Footer from '../components/layout/Footer'
 import Hero from '../components/home/Hero'
-import StoryBook from '../components/home/StoryBook'
+import AboutUs from '../components/home/AboutUs'
+// The 3D story book (About Us / Why Us / How It Works) is switched off while
+// About Us is redesigned. Its code is kept — uncomment to bring it back.
+// import StoryBook from '../components/home/StoryBook'
 import ExploreNetwork from '../components/home/ExploreNetwork'
 import Features from '../components/home/Features'
 import HowItWorks from '../components/home/HowItWorks'
@@ -14,7 +17,8 @@ export default function Home() {
       <Navbar />
       <main>
         <Hero />
-        <StoryBook />
+        <AboutUs />
+        {/* <StoryBook /> */}
         <ExploreNetwork />
         <Features />
         <HowItWorks />
