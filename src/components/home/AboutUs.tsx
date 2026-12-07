@@ -486,10 +486,10 @@ export default function AboutUs() {
   const baseId = useSvgId()
 
   const leftContent = (
-    <div className={`flex h-full flex-col px-8 pb-10 sm:px-11 ${wide ? 'pt-[76px]' : 'pt-12'}`}>
+    <div className={`flex h-full flex-col px-8 sm:px-11 ${wide ? 'pb-[3.2vh] pt-[64px]' : 'pb-10 pt-12'}`}>
       <div className="flex flex-1 flex-col justify-center">
         <motion.h2
-          className="text-[clamp(34px,3.1vw,50px)] font-extrabold leading-[1.06] tracking-tight"
+          className="text-[clamp(30px,min(5.4vh,3.3vw),54px)] font-extrabold leading-[1.06] tracking-tight"
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={inView}
@@ -502,14 +502,14 @@ export default function AboutUs() {
           <span className="au-silver">Tomorrow</span>
         </motion.h2>
 
-        <div className="my-7 flex items-center gap-4" aria-hidden>
+        <div className="my-[clamp(16px,2.8vh,28px)] flex items-center gap-4" aria-hidden>
           <span className="h-px flex-1 bg-gradient-to-r from-transparent via-moss-400/70 to-moss-400/80" />
           <Leaf className="h-5 w-5 text-moss-400" />
           <span className="h-px flex-1 bg-gradient-to-l from-transparent via-moss-400/70 to-moss-400/80" />
         </div>
 
         <motion.p
-          className="max-w-xl text-[17px] leading-relaxed text-slate-300 sm:text-lg"
+          className="max-w-xl text-[clamp(14px,1.95vh,18px)] leading-[1.65] text-slate-300"
           initial={{ opacity: 0, y: 16 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={inView}
@@ -520,8 +520,8 @@ export default function AboutUs() {
         </motion.p>
       </div>
 
-      <div className="pt-10">
-        <div className="mx-auto flex w-fit items-center gap-4 rounded-full border border-moss-400/50 bg-[#06160d]/80 py-3 pl-3 pr-7 shadow-[0_0_24px_-8px_rgba(142,230,90,0.6)]">
+      <div className="pt-[clamp(16px,2.6vh,28px)]">
+        <div className="mx-auto flex w-fit items-center gap-4 rounded-full border border-moss-400/50 bg-[#06160d]/80 py-[clamp(6px,1vh,10px)] pl-2.5 pr-7 shadow-[0_0_24px_-8px_rgba(142,230,90,0.6)]">
           <span className="grid h-9 w-9 place-items-center rounded-full bg-moss-400/15">
             <Leaf className="h-[18px] w-[18px] text-moss-300" />
           </span>
@@ -534,18 +534,18 @@ export default function AboutUs() {
   )
 
   const rightContent = (
-    <div className="flex h-full flex-col px-7 pb-[84px] pt-[58px] sm:px-10 lg:w-[60%] lg:pb-9 lg:pr-0">
+    <div className="flex h-full flex-col px-7 pb-[84px] pt-[58px] sm:px-10 lg:w-[58%] lg:pb-[2.6vh] lg:pr-0 lg:pt-[clamp(28px,4.6vh,56px)]">
       <div className="flex items-center gap-4">
-        <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-[#06160d] shadow-[0_0_0_1.5px_rgba(142,230,90,0.75),0_0_20px_-4px_rgba(142,230,90,0.7)]">
+        <span className="grid h-[clamp(36px,5.6vh,54px)] w-[clamp(36px,5.6vh,54px)] shrink-0 place-items-center rounded-full bg-[#06160d] shadow-[0_0_0_1.5px_rgba(142,230,90,0.75),0_0_20px_-4px_rgba(142,230,90,0.7)]">
           <Leaf className="h-6 w-6 text-moss-300" />
         </span>
-        <h3 className="whitespace-nowrap text-[clamp(24px,2vw,30px)] font-bold tracking-tight text-white">
+        <h3 className="whitespace-nowrap text-[clamp(22px,min(3.4vh,2.1vw),32px)] font-bold tracking-tight text-white">
           About <span className="text-gradient">Green World</span>
         </h3>
       </div>
-      <span className="mt-5 h-px w-full bg-gradient-to-r from-moss-400/80 via-moss-400/30 to-transparent" aria-hidden />
+      <span className="mt-[clamp(8px,2vh,20px)] h-px w-full bg-gradient-to-r from-moss-400/80 via-moss-400/30 to-transparent" aria-hidden />
 
-      <div className="mt-6 space-y-4 text-[15.5px] leading-relaxed text-slate-300">
+      <div className="mt-[clamp(8px,2.2vh,22px)] space-y-[1.2vh] text-[clamp(13px,1.75vh,16px)] leading-[1.55] text-slate-300">
         <p>We are on a mission to fight food adulteration, reduce industrial pollution and restore nature.</p>
         <p>
           Through our Web3-powered platform, we enable people to grow virtual and real trees, support organic
@@ -553,9 +553,9 @@ export default function AboutUs() {
         </p>
       </div>
 
-      <ul className="relative mt-7 space-y-3">
+      <ul className="relative mt-[clamp(8px,2vh,26px)] space-y-[clamp(5px,0.9vh,10px)]">
         {/* the rail joining the badges */}
-        <span className="absolute bottom-5 left-[21px] top-5 w-px bg-gradient-to-b from-moss-400/60 via-moss-400/30 to-moss-400/60" aria-hidden />
+        <span className="absolute bottom-5 left-[calc(clamp(28px,4.6vh,44px)/2)] top-5 w-px bg-gradient-to-b from-moss-400/60 via-moss-400/30 to-moss-400/60" aria-hidden />
         {FEATURES.map((f, i) => (
           <motion.li
             key={f.label}
@@ -565,23 +565,23 @@ export default function AboutUs() {
             viewport={{ once: true, margin: '-60px' }}
             transition={{ duration: 0.5, delay: 0.55 + i * 0.1, ease }}
           >
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#06160d] shadow-[0_0_0_1.5px_rgba(142,230,90,0.7)] transition-shadow duration-300 group-hover:shadow-[0_0_0_1.5px_rgba(184,255,134,1),0_0_18px_-2px_rgba(142,230,90,0.8)]">
+            <span className="grid h-[clamp(28px,4.6vh,44px)] w-[clamp(28px,4.6vh,44px)] shrink-0 place-items-center rounded-full bg-[#06160d] shadow-[0_0_0_1.5px_rgba(142,230,90,0.7)] transition-shadow duration-300 group-hover:shadow-[0_0_0_1.5px_rgba(184,255,134,1),0_0_18px_-2px_rgba(142,230,90,0.8)]">
               <f.icon className="h-5 w-5 text-moss-300" />
             </span>
             <span className="h-px w-4 bg-moss-400/50" aria-hidden />
-            <span className="text-[16px] font-medium text-slate-100">{f.label}</span>
+            <span className="text-[clamp(14px,1.9vh,16px)] font-medium text-slate-100">{f.label}</span>
           </motion.li>
         ))}
       </ul>
 
-      <div className="mt-auto pt-8">
+      <div className="mt-auto pt-[clamp(8px,1.8vh,26px)]">
         <a
           href="#explore"
           onClick={scrollToNext}
-          className="au-shine group inline-flex items-center gap-6 rounded-full border border-moss-400/80 bg-gradient-to-b from-[#123a20] to-[#07190e] py-2 pl-7 pr-2 text-lg font-semibold text-moss-200 shadow-[0_0_26px_-8px_rgba(142,230,90,0.8)] transition-colors hover:border-moss-300 hover:text-white"
+          className="au-shine group inline-flex items-center gap-6 rounded-full border border-moss-400/80 bg-gradient-to-b from-[#123a20] to-[#07190e] py-[clamp(4px,0.7vh,8px)] pl-6 pr-1.5 text-[clamp(15px,2vh,18px)] font-semibold text-moss-200 shadow-[0_0_26px_-8px_rgba(142,230,90,0.8)] transition-colors hover:border-moss-300 hover:text-white"
         >
           Our Mission
-          <span className="grid h-10 w-10 place-items-center rounded-full bg-black/40 ring-1 ring-moss-400/60">
+          <span className="grid h-[clamp(30px,4.4vh,40px)] w-[clamp(30px,4.4vh,40px)] place-items-center rounded-full bg-black/40 ring-1 ring-moss-400/60">
             <ArrowRight className="h-[18px] w-[18px] transition-transform duration-300 group-hover:translate-x-0.5" />
           </span>
         </a>
@@ -627,10 +627,19 @@ export default function AboutUs() {
   )
 
   return (
-    <section id="about" aria-label="About us" className="relative py-20">
+    <section
+      id="about"
+      aria-label="About us"
+      className={wide ? 'relative flex min-h-[100svh] items-center pb-4 pt-[84px]' : 'relative py-16'}
+    >
       <div className="container-page">
         {wide ? (
-          <div ref={stageRef} className="relative" style={{ paddingTop: CARD_TOP, paddingBottom: CARD_BOTTOM }}>
+          <div
+            ref={stageRef}
+            className="relative"
+            // one screen: the viewport minus the header and a little air, within sane limits
+            style={{ paddingTop: CARD_TOP, paddingBottom: CARD_BOTTOM, height: 'clamp(540px, calc(100svh - 100px), 860px)' }}
+          >
             {/* base layer: notched plate whose edges run through the docked controls */}
             {stage.w > 0 && (
               <svg className="pointer-events-none absolute inset-0 overflow-visible" width={stage.w} height={stage.h} aria-hidden>
@@ -657,7 +666,7 @@ export default function AboutUs() {
               </svg>
             )}
 
-            <div className="relative z-10 grid grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] gap-7">
+            <div className="relative z-10 grid h-full grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] grid-rows-[minmax(0,1fr)] gap-7">
               {left}
               {right}
             </div>
