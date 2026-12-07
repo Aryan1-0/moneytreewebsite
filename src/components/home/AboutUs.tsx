@@ -80,69 +80,63 @@ const topLeftCut = (x: number, y: number, c: Cut) =>
   `L ${c.x} ${y + c.r1} A ${c.r1} ${c.r1} 0 0 1 ${c.x + c.r1} ${y} Z`
 
 /** Right card: rounded corners, a raised top-right edge and a bottom-right cut for the round buttons. */
-function cardPath(w: number, h: number, r: number, stepAt: number) {
+function cardPath(w: number, h: number, r: number, stepAt: number, cw: number, ch: number) {
   const s = STEP
+  const r1 = 12
+  const r2 = 14
   return (
     `M ${r} ${s} L ${stepAt - 14} ${s} Q ${stepAt - 4} ${s} ${stepAt + 4} ${s - 8} ` +
     `L ${stepAt + s - 4} 4 Q ${stepAt + s + 4} 0 ${stepAt + s + 14} 0 ` +
-    `L ${w - r} 0 A ${r} ${r} 0 0 1 ${w} ${r} L ${w} ${h - r} A ${r} ${r} 0 0 1 ${w - r} ${h} ` +
+    `L ${w - r} 0 A ${r} ${r} 0 0 1 ${w} ${r} ` +
+    `L ${w} ${h - ch - r1} A ${r1} ${r1} 0 0 1 ${w - r1} ${h - ch} ` +
+    `L ${w - cw + r2} ${h - ch} A ${r2} ${r2} 0 0 0 ${w - cw} ${h - ch + r2} ` +
+    `L ${w - cw} ${h - r1} A ${r1} ${r1} 0 0 1 ${w - cw - r1} ${h} ` +
     `L ${r} ${h} A ${r} ${r} 0 0 1 0 ${h - r} L 0 ${s + r} A ${r} ${r} 0 0 1 ${r} ${s} Z`
   )
 }
 
-/** How far the underneath layer stays inside the panels' outer edges. */
-const LAYER_INSET = 40
-
 /**
- * The bottom row, by stage width. Logout, Accounting, like and save lie on the
- * underneath layer (Logout under the left card's text, Accounting under the
- * right card's, like + save after it); only the scroll cue sits in a notch,
- * standing out of the layer's bottom edge.
+ * Bottom controls, by stage width. Logout and Accounting lie flat on the
+ * underneath layer, lined up with the text of the card above each; only the
+ * scroll cue sits in a notch, sticking out of the layer's bottom edge.
  */
 const bottomSlots = (W: number) => {
   const rightX = ((W - 28) * 0.95) / 2 + 28 // grid: 0.95fr / 1.05fr with a 28px gap
   const notchEnd = W / 2 + PILL.w / 2 + GAP + 24
-  const end = W - LAYER_INSET - 24 // keep clear of the layer's right end
-  const rounds = ROUND * 2 + 10 + 16 // like + save, and the gap before them
-  const slotW = Math.round(Math.max(150, Math.min(SLOT.w, end - notchEnd - rounds)))
-  const accountingX = Math.round(Math.min(Math.max(rightX + 40, notchEnd), end - rounds - slotW))
-  // everything in the row shares one centre line, midway between the cards and the layer's edge
-  const rowMid = PILL.h / 2 + (CARD_BOTTOM - PILL.h / 2) / 2
   return {
     scrollX: Math.round(W / 2 - PILL.w / 2),
-    slotW,
     logoutX: 60, // the left card's text column
-    accountingX,
-    likeX: accountingX + slotW + 16,
-    saveX: accountingX + slotW + 16 + ROUND + 10,
-    tabBottom: rowMid - SLOT.h / 2,
-    roundBottom: rowMid - ROUND / 2,
+    accountingX: Math.round(Math.max(rightX + 40, notchEnd)), // the right card's text column
+    // vertically centred in the band between the cards and the layer's bottom edge
+    tabBottom: PILL.h / 2 + (CARD_BOTTOM - PILL.h / 2 - SLOT.h) / 2,
   }
 }
 
 /**
- * The underneath layer: one plate under both panels, kept inside their outer
- * edges so the panels' own edges stay outermost. What shows of it: the line
- * running from the About Us tab, and the band below the panels that holds the
- * bottom row, with a gently sloping bottom-right and a notch for the scroll cue.
+ * The underneath layer: ONE plate under both panels (like the reference's dark
+ * panel). Its edges are what shows around them: the neon on the left, the line
+ * from the tab, the right side and the chamfered bottom-right, and the bottom
+ * edge, with notches for the "+", the tab and the scroll cue.
  */
 function layerPath(W: number, H: number) {
-  const x0 = LAYER_INSET
-  const x1 = W - LAYER_INSET
-  const y0 = TAB.h / 2 // the visible top edge runs through the tab's centre…
-  const yh = CARD_TOP + 40 // …while left of the tab it stays hidden under the left card
-  const xr = TAB.x + TAB.w - 30 // where it rises, behind the tab
-  const y1 = H - PILL.h / 2 // bottom edge runs through the scroll cue
+  const x0 = 0
+  const x1 = W + 16 // a strip shows to the right of the right card
+  const y0 = TAB.h / 2 // top edge runs through the tab's centre
+  const y1 = H - PILL.h / 2 // bottom edge runs through the bottom controls
   const r = 28
+  const c = 46
+  const cut: Cut = { x: PLUS + GAP, y: PLUS + GAP, r1: 12, r2: 14 }
+  const top: Notch = { a: TAB.x - GAP, b: TAB.x + TAB.w + GAP, depth: TAB.h / 2 + GAP, r: 14 }
+  // only the scroll cue gets a notch; Logout and Accounting lie on the layer itself
   const { scrollX } = bottomSlots(W)
-  const scroll = bottomNotch(y1, { a: scrollX - GAP, b: scrollX + PILL.w + GAP, depth: PILL.h / 2 + GAP, r: 12 })
+  const bottoms = bottomNotch(y1, { a: scrollX - GAP, b: scrollX + PILL.w + GAP, depth: PILL.h / 2 + GAP, r: 12 })
   return (
-    `M ${x0 + r} ${yh} L ${xr - 12} ${yh} Q ${xr} ${yh} ${xr} ${yh - 12} L ${xr} ${y0 + 12} Q ${xr} ${y0} ${xr + 12} ${y0} ` +
-    `L ${x1 - r} ${y0} A ${r} ${r} 0 0 1 ${x1} ${y0 + r} ` +
-    // a long, gentle slope at the bottom-right
-    `L ${x1} ${y1 - 40} Q ${x1} ${y1 - 28} ${x1 - 14} ${y1 - 24} L ${x1 - 86} ${y1 - 4} Q ${x1 - 96} ${y1} ${x1 - 108} ${y1} ` +
-    scroll +
-    `L ${x0 + r} ${y1} A ${r} ${r} 0 0 1 ${x0} ${y1 - r} L ${x0} ${yh + r} A ${r} ${r} 0 0 1 ${x0 + r} ${yh} Z`
+    `M ${cut.x + cut.r1} ${y0} ` +
+    topNotch(y0, top) +
+    `L ${x1 - r} ${y0} A ${r} ${r} 0 0 1 ${x1} ${y0 + r} L ${x1} ${y1 - c} L ${x1 - c} ${y1} ` +
+    bottoms +
+    `L ${x0 + r} ${y1} A ${r} ${r} 0 0 1 ${x0} ${y1 - r} ` +
+    topLeftCut(x0, y0, cut)
   )
 }
 
@@ -209,9 +203,9 @@ function AboutTab({ className = '' }: { className?: string }) {
   )
 }
 
-/** Like / save on the layer: dark discs with a pale ring, as in the reference. */
-const disc =
-  'border-2 border-[#d6ecd2]/80 bg-[#0a2a17] text-[#e9f6e6] shadow-[0_6px_14px_-4px_rgba(0,0,0,0.65)] hover:border-white hover:bg-[#0f3a1f]'
+/** Set into the layer's surface rather than floating above it. */
+const inset =
+  'border border-moss-400/30 bg-[#04140b]/80 shadow-[inset_0_2px_6px_rgba(0,0,0,0.55),inset_0_-1px_0_rgba(184,255,134,0.08)] hover:border-moss-400/70 hover:bg-[#0a2414]'
 
 /** Round icon button: "+" (docked in a notch, glowing) or like / save (set into the layer). */
 function RoundButton({
@@ -234,7 +228,7 @@ function RoundButton({
       aria-pressed={pressed}
       onClick={onClick}
       className={`grid place-items-center rounded-full text-moss-200 transition-[box-shadow,color,transform,background-color,border-color] duration-300 hover:text-white active:scale-95 ${
-        embedded ? disc : `bg-gradient-to-b from-[#123a20] to-[#06160d] ${ring}`
+        embedded ? inset : `bg-gradient-to-b from-[#123a20] to-[#06160d] ${ring}`
       }`}
       style={{ width: ROUND, height: ROUND }}
     >
@@ -244,16 +238,15 @@ function RoundButton({
 }
 
 /**
- * Logout / Accounting: an identical pair of light, raised plates on the
- * underneath layer, as in the reference.
+ * Logout / Accounting: flat tabs set into the underneath layer.
  * Placeholders for now — wire their onClick when the features exist.
  */
-function SlotButton({ label, width = SLOT.w }: { label: string; width?: number }) {
+function SlotButton({ label }: { label: string }) {
   return (
     <button
       type="button"
-      className="rounded-[10px] bg-gradient-to-b from-[#eef8ea] to-[#b7cdb3] text-[12.5px] font-bold uppercase tracking-[0.22em] text-[#0b2a17] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-2px_0_rgba(0,0,0,0.12),0_6px_14px_-4px_rgba(0,0,0,0.65)] transition-[filter,transform] duration-200 hover:brightness-110 active:translate-y-px"
-      style={{ width, height: SLOT.h }}
+      className={`rounded-lg text-[13px] font-semibold uppercase tracking-[0.3em] text-moss-200 transition-colors duration-300 hover:text-white ${inset}`}
+      style={{ width: SLOT.w, height: SLOT.h }}
     >
       {label}
     </button>
@@ -280,21 +273,18 @@ function ScrollCue() {
   )
 }
 
-function LikeButton() {
-  const [liked, toggle] = useRemembered('gw-about-liked')
+function LikeSave() {
+  const [liked, toggleLike] = useRemembered('gw-about-liked')
+  const [saved, toggleSave] = useRemembered('gw-about-saved')
   return (
-    <RoundButton label="Like" pressed={liked} onClick={toggle} embedded>
-      <Heart className={`h-5 w-5 transition-colors ${liked ? 'fill-moss-400 text-moss-300' : ''}`} />
-    </RoundButton>
-  )
-}
-
-function SaveButton() {
-  const [saved, toggle] = useRemembered('gw-about-saved')
-  return (
-    <RoundButton label="Save" pressed={saved} onClick={toggle} embedded>
-      <Bookmark className={`h-5 w-5 transition-colors ${saved ? 'fill-moss-400 text-moss-300' : ''}`} />
-    </RoundButton>
+    <div className="flex gap-2.5">
+      <RoundButton label="Like" pressed={liked} onClick={toggleLike} embedded>
+        <Heart className={`h-5 w-5 transition-colors ${liked ? 'fill-moss-400 text-moss-300' : ''}`} />
+      </RoundButton>
+      <RoundButton label="Save" pressed={saved} onClick={toggleSave} embedded>
+        <Bookmark className={`h-5 w-5 transition-colors ${saved ? 'fill-moss-400 text-moss-300' : ''}`} />
+      </RoundButton>
+    </div>
   )
 }
 
@@ -413,8 +403,8 @@ function LeftPlate({ docked, children }: { docked: boolean; children: ReactNode 
             </filter>
           </defs>
 
-          {/* back: the neon frame — the outermost edge, the underneath layer stays inside it */}
-          {(
+          {/* back: the neon frame (phones only; on wide screens the shared underneath layer plays this part) */}
+          {!docked && (
             <>
               <path d={frame} fill={`url(#${id}ff)`} />
               <g clipPath={`url(#${id}fc)`}>
@@ -450,7 +440,9 @@ function LeftPlate({ docked, children }: { docked: boolean; children: ReactNode 
 function RightCard({ children }: { children: ReactNode }) {
   const [ref, { w, h }] = useSize<HTMLDivElement>()
   const id = useSvgId()
-  const d = w ? cardPath(w, h, 28, Math.round(w * 0.6)) : ''
+  const cw = ROUND * 2 + 10 + GAP // room for like + save
+  const ch = ROUND + GAP
+  const d = w ? cardPath(w, h, 28, Math.round(w * 0.6), cw, ch) : ''
   const [tilt, setTilt] = useState({ x: 0, y: 0 })
   const reduce = useReducedMotion()
 
@@ -522,6 +514,10 @@ function RightCard({ children }: { children: ReactNode }) {
         </>
       )}
       <div className="relative h-full">{children}</div>
+      {/* like + save sit in the card's bottom-right cut */}
+      <div className="absolute bottom-0 right-0 z-10">
+        <LikeSave />
+      </div>
     </div>
   )
 }
@@ -538,7 +534,7 @@ export default function AboutUs() {
     >
       <div className="flex flex-1 flex-col justify-center">
         <motion.h2
-          className="text-[clamp(30px,min(6.2vh,3.3vw),62px)] font-extrabold leading-[1.06] tracking-tight"
+          className="text-[clamp(30px,min(5.4vh,3.3vw),54px)] font-extrabold leading-[1.06] tracking-tight"
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={inView}
@@ -583,7 +579,7 @@ export default function AboutUs() {
   )
 
   const rightContent = (
-    <div className="flex h-full flex-col px-7 pb-10 pt-[58px] sm:px-10 lg:w-[58%] lg:pb-[2.6vh] lg:pr-0 lg:pt-[clamp(28px,4.6vh,56px)]">
+    <div className="flex h-full flex-col px-7 pb-[84px] pt-[58px] sm:px-10 lg:w-[58%] lg:pb-[2.6vh] lg:pr-0 lg:pt-[clamp(28px,4.6vh,56px)]">
       <div className="flex items-center gap-4">
         <span className="grid h-[clamp(36px,5.6vh,54px)] w-[clamp(36px,5.6vh,54px)] shrink-0 place-items-center rounded-full bg-[#06160d] shadow-[0_0_0_1.5px_rgba(142,230,90,0.75),0_0_20px_-4px_rgba(142,230,90,0.7)]">
           <Leaf className="h-6 w-6 text-moss-300" />
@@ -681,8 +677,7 @@ export default function AboutUs() {
       aria-label="About us"
       className={wide ? 'relative flex min-h-[100svh] items-center pb-4 pt-[84px]' : 'relative py-16'}
     >
-      {/* a little wider than the rest of the page, so the panels can breathe on big screens */}
-      <div className="mx-auto w-full max-w-[1500px] px-5 sm:px-8">
+      <div className="container-page">
         {wide ? (
           <div
             ref={stageRef}
@@ -764,11 +759,9 @@ export default function AboutUs() {
                 const b = bottomSlots(stage.w)
                 return (
                   <>
-                    {dock({ left: b.logoutX, bottom: b.tabBottom }, 0.8, 10, <SlotButton label="Logout" width={b.slotW} />, 'logout')}
+                    {dock({ left: b.logoutX, bottom: b.tabBottom }, 0.8, 10, <SlotButton label="Logout" />, 'logout')}
                     {dock({ left: b.scrollX, bottom: 0 }, 0.9, 14, <ScrollCue />, 'scroll')}
-                    {dock({ left: b.accountingX, bottom: b.tabBottom }, 1, 10, <SlotButton label="Accounting" width={b.slotW} />, 'accounting')}
-                    {dock({ left: b.likeX, bottom: b.roundBottom }, 1.1, 10, <LikeButton />, 'like')}
-                    {dock({ left: b.saveX, bottom: b.roundBottom }, 1.15, 10, <SaveButton />, 'save')}
+                    {dock({ left: b.accountingX, bottom: b.tabBottom }, 1, 10, <SlotButton label="Accounting" />, 'accounting')}
                   </>
                 )
               })()}
@@ -783,13 +776,9 @@ export default function AboutUs() {
             </div>
             {left}
             {right}
-            <div className="flex flex-wrap items-center justify-center gap-3">
-              <SlotButton label="Logout" width={170} />
-              <SlotButton label="Accounting" width={170} />
-              <div className="flex gap-2.5">
-                <LikeButton />
-                <SaveButton />
-              </div>
+            <div className="flex flex-wrap justify-center gap-3">
+              <SlotButton label="Logout" />
+              <SlotButton label="Accounting" />
             </div>
           </div>
         )}
