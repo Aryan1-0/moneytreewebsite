@@ -23,7 +23,6 @@ const ROUND = 48 // like / save buttons, bottom-right corner
 const CARD_TOP = 36 // cards start this far below the stage top
 const CARD_BOTTOM = 84 // and end this far above its bottom
 const GAP = 12 // air between a notch and what sits in it
-const BEZEL = 12 // metal rim of the left plate
 const STEP = 24 // the right card's raised top-right edge
 
 type Size = { w: number; h: number }
@@ -79,17 +78,6 @@ const topLeftCut = (x: number, y: number, c: Cut) =>
   `L ${x} ${c.y + c.r1} A ${c.r1} ${c.r1} 0 0 1 ${x + c.r1} ${c.y} ` +
   `L ${c.x - c.r2} ${c.y} A ${c.r2} ${c.r2} 0 0 0 ${c.x} ${c.y - c.r2} ` +
   `L ${c.x} ${y + c.r1} A ${c.r1} ${c.r1} 0 0 1 ${c.x + c.r1} ${y} Z`
-
-/** Left plate: rounded left corners, chamfered right corners, optional corner cut and tab notch. */
-function platePath(x: number, y: number, w: number, h: number, r: number, c: number, notch?: Notch, cut?: Cut) {
-  const start = cut ? `M ${cut.x + cut.r1} ${y} ` : `M ${x + r} ${y} `
-  const body =
-    (notch ? topNotch(y, notch) : '') +
-    `L ${x + w - c} ${y} L ${x + w} ${y + c} L ${x + w} ${y + h - c} L ${x + w - c} ${y + h} ` +
-    `L ${x + r} ${y + h} A ${r} ${r} 0 0 1 ${x} ${y + h - r} `
-  const close = cut ? topLeftCut(x, y, cut) : `L ${x} ${y + r} A ${r} ${r} 0 0 1 ${x + r} ${y} Z`
-  return start + body + close
-}
 
 /** Right card: rounded corners, a raised top-right edge and a bottom-right cut for the round buttons. */
 function cardPath(w: number, h: number, r: number, stepAt: number, cw: number, ch: number) {
@@ -294,98 +282,130 @@ function GlowFilter({ id, blur = 5 }: { id: string; blur?: number }) {
   )
 }
 
-/** The metal plate: brushed bezel with machined corner details around dark glass. */
-function LeftPlate({ docked, children }: { docked: boolean; children: ReactNode }) {
-  const [ref, { w, h }] = useSize<HTMLDivElement>()
-  const id = useSvgId()
-  const r = 26
-  const c = 40
-  // docked (wide screens): the "+" and the tab overlap the plate's top edge, so cut room for them
+/** Back layer of the left card: a neon frame, open toward the right, whose bottom edge steps down. */
+function framePath(w: number, h: number, docked: boolean) {
+  const r = 28
+  const xr = w - 30 // right side tucks behind the glass
+  const yb = h - GLASS.bottom // left part of the bottom edge, level with the glass
+  const sx = Math.round(w * 0.42) // where the bottom edge steps down
+  const cut: Cut | undefined = docked ? { x: PLUS + GAP, y: PLUS + GAP - CARD_TOP, r1: 10, r2: 12 } : undefined
   const notch: Notch | undefined = docked
     ? { a: TAB.x - GAP, b: TAB.x + TAB.w + GAP, depth: TAB.h + GAP - CARD_TOP, r: 12 }
     : undefined
-  const cut: Cut | undefined = docked ? { x: PLUS + GAP, y: PLUS + GAP - CARD_TOP, r1: 10, r2: 12 } : undefined
-  const ci = c - BEZEL * 0.42 // chamfer of the inner glass
-  const outer = w ? platePath(0, 0, w, h, r, c, notch, cut) : ''
-  const inner = w
-    ? platePath(
-        BEZEL,
-        BEZEL,
-        w - BEZEL * 2,
-        h - BEZEL * 2,
-        r - 8,
-        ci,
-        notch && { a: notch.a - BEZEL, b: notch.b + BEZEL, depth: notch.depth, r: notch.r + 4 },
-        cut && { x: cut.x + BEZEL, y: cut.y + BEZEL, r1: 8, r2: 14 },
-      )
-    : ''
-  const rim = `${outer} ${inner}`
+  return (
+    (cut ? `M ${cut.x + cut.r1} 0 ` : `M ${r} 0 `) +
+    (notch ? topNotch(0, notch) : '') +
+    `L ${xr - r} 0 A ${r} ${r} 0 0 1 ${xr} ${r} L ${xr} ${h - r} A ${r} ${r} 0 0 1 ${xr - r} ${h} ` +
+    `L ${sx + 30} ${h} Q ${sx + 20} ${h} ${sx + 14} ${h - 5} L ${sx + 6} ${yb + 5} Q ${sx} ${yb} ${sx - 10} ${yb} ` +
+    `L ${r} ${yb} A ${r} ${r} 0 0 1 0 ${yb - r} ` +
+    (cut ? topLeftCut(0, 0, cut) : `L 0 ${r} A ${r} ${r} 0 0 1 ${r} 0 Z`)
+  )
+}
+
+/** Where the glass panel sits inside the left card's box. */
+const GLASS = { left: 16, top: 30, bottom: 22, cTL: 16, cTR: 46, cBR: 46, cBL: 16 }
+
+/** Front layer: smoked glass with angled corners. */
+function glassPath(w: number, h: number) {
+  const x0 = GLASS.left
+  const y0 = GLASS.top
+  const x1 = w
+  const y1 = h - GLASS.bottom
+  const { cTL, cTR, cBR, cBL } = GLASS
+  return (
+    `M ${x0 + cTL} ${y0} L ${x1 - cTR} ${y0} L ${x1} ${y0 + cTR} L ${x1} ${y1 - cBR} L ${x1 - cBR} ${y1} ` +
+    `L ${x0 + cBL} ${y1} L ${x0} ${y1 - cBL} L ${x0} ${y0 + cTL} Z`
+  )
+}
+
+/**
+ * The left card: a glowing neon frame behind a pane of dark smoked glass.
+ * The glass has pale-teal edges, a fine diagonal grain, and stepped
+ * bracket pieces machined into its top-right and bottom-right corners.
+ */
+function LeftPlate({ docked, children }: { docked: boolean; children: ReactNode }) {
+  const [ref, { w, h }] = useSize<HTMLDivElement>()
+  const id = useSvgId()
+  const frame = w ? framePath(w, h, docked) : ''
+  const glass = w ? glassPath(w, h) : ''
+
+  // bracket facets in the glass corners
+  const x0 = GLASS.left
+  const y0 = GLASS.top
+  const x1 = w
+  const y1 = h - GLASS.bottom
+  const c = GLASS.cTR
+  const t = 10 // facet thickness
+  const trFacet = `M ${x1 - c - 118} ${y0} L ${x1 - c - 106} ${y0 + t} L ${x1 - c - 4} ${y0 + t} L ${x1 - t} ${y0 + c + 4} L ${x1 - t} ${y0 + c + 74} L ${x1} ${y0 + c + 86} L ${x1} ${y0 + c} L ${x1 - c} ${y0} Z`
+  const brFacet = `M ${x1 - c - 118} ${y1} L ${x1 - c - 106} ${y1 - t} L ${x1 - c - 4} ${y1 - t} L ${x1 - t} ${y1 - c - 4} L ${x1 - t} ${y1 - c - 74} L ${x1} ${y1 - c - 86} L ${x1} ${y1 - c} L ${x1 - c} ${y1} Z`
+  // a second, finer step just inside each bracket
+  const trLine = `M ${x1 - c - 60} ${y0 + t + 8} L ${x1 - c + 2} ${y0 + t + 8} L ${x1 - t - 8} ${y0 + c + 2} L ${x1 - t - 8} ${y0 + c + 40}`
+  const brLine = `M ${x1 - c - 60} ${y1 - t - 8} L ${x1 - c + 2} ${y1 - t - 8} L ${x1 - t - 8} ${y1 - c - 2} L ${x1 - t - 8} ${y1 - c - 40}`
+  const tlLine = `M ${x0 + 9} ${y0 + 70} L ${x0 + 9} ${y0 + GLASS.cTL + 6} L ${x0 + GLASS.cTL + 6} ${y0 + 9} L ${x0 + 90} ${y0 + 9}`
 
   return (
     <div ref={ref} className="relative h-full">
       {w > 0 && (
         <svg className="pointer-events-none absolute inset-0 overflow-visible" width={w} height={h} aria-hidden>
           <defs>
-            <linearGradient id={`${id}m`} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#6f9378" />
-              <stop offset="0.18" stopColor="#24432e" />
-              <stop offset="0.45" stopColor="#0f2217" />
-              <stop offset="0.7" stopColor="#3b5c45" />
-              <stop offset="1" stopColor="#14281b" />
+            <linearGradient id={`${id}ff`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#0f3a1b" />
+              <stop offset="1" stopColor="#04120a" />
             </linearGradient>
-            <pattern id={`${id}b`} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
-              <line x1="0" y1="0" x2="0" y2="5" stroke="#ffffff" strokeOpacity="0.07" strokeWidth="1" />
+            <linearGradient id={`${id}fe`} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stopColor="#c6ff9c" />
+              <stop offset="0.5" stopColor="#8ee65a" />
+              <stop offset="0.92" stopColor="#69c248" stopOpacity="0.15" />
+              <stop offset="1" stopColor="#69c248" stopOpacity="0" />
+            </linearGradient>
+            <clipPath id={`${id}fc`}>
+              <path d={frame} />
+            </clipPath>
+            <linearGradient id={`${id}g`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#123a31" stopOpacity="0.96" />
+              <stop offset="0.55" stopColor="#0a241c" stopOpacity="0.96" />
+              <stop offset="1" stopColor="#051510" stopOpacity="0.97" />
+            </linearGradient>
+            <pattern id={`${id}gr`} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(-38)">
+              <line x1="0" y1="0" x2="0" y2="4" stroke="#bff5e2" strokeOpacity="0.045" strokeWidth="1" />
             </pattern>
-            <filter id={`${id}n`} x="0" y="0" width="100%" height="100%">
-              <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="4" />
-              <feColorMatrix type="saturate" values="0" />
-              <feComponentTransfer>
-                <feFuncA type="table" tableValues="0 0.18" />
-              </feComponentTransfer>
-              <feComposite in2="SourceGraphic" operator="in" />
-            </filter>
-            <linearGradient id={`${id}g`} x1="0" y1="0" x2="1" y2="0.6">
-              <stop offset="0" stopColor="#0d2817" />
-              <stop offset="1" stopColor="#051209" />
+            <linearGradient id={`${id}ge`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#9fe6cf" stopOpacity="0.75" />
+              <stop offset="0.5" stopColor="#5fa58f" stopOpacity="0.45" />
+              <stop offset="1" stopColor="#9fe6cf" stopOpacity="0.7" />
             </linearGradient>
-            <linearGradient id={`${id}e`} x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0" stopColor="#b8ff86" />
-              <stop offset="0.45" stopColor="#8ee65a" stopOpacity="0.75" />
-              <stop offset="1" stopColor="#2d7a3f" stopOpacity="0.55" />
+            <linearGradient id={`${id}fa`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#3c7a69" stopOpacity="0.55" />
+              <stop offset="1" stopColor="#1b4a3e" stopOpacity="0.75" />
             </linearGradient>
             <GlowFilter id={`${id}f`} />
+            <filter id={`${id}ib`} x="-5%" y="-5%" width="110%" height="110%">
+              <feGaussianBlur stdDeviation="9" />
+            </filter>
           </defs>
 
-          {/* metal rim: gradient, brushed grain and fine noise, between the outer and inner edge */}
-          <path d={rim} fillRule="evenodd" fill={`url(#${id}m)`} />
-          <path d={rim} fillRule="evenodd" fill={`url(#${id}b)`} />
-          <path d={rim} fillRule="evenodd" fill="#9fbfa7" filter={`url(#${id}n)`} />
-          {/* dark glass */}
-          <path d={inner} fill={`url(#${id}g)`} />
-          <path d={inner} fill="none" stroke="#b8ff86" strokeOpacity="0.16" strokeWidth="1" />
+          {/* back: the neon frame, with a soft glow bleeding inward */}
+          <path d={frame} fill={`url(#${id}ff)`} />
+          <g clipPath={`url(#${id}fc)`}>
+            <path d={frame} fill="none" stroke="#8ee65a" strokeOpacity="0.45" strokeWidth="26" filter={`url(#${id}ib)`} />
+          </g>
+          <path d={frame} fill="none" stroke={`url(#${id}fe)`} strokeWidth="2.5" filter={`url(#${id}f)`} />
+          <path className="au-sweep" pathLength={100} d={frame} fill="none" stroke="#efffe0" strokeWidth="2.5" strokeLinecap="round" filter={`url(#${id}f)`} />
 
-          {/* machined details at the chamfers */}
-          <g fill="none" stroke="#b8ff86" strokeOpacity="0.28" strokeWidth="1.25" strokeLinecap="round">
-            <path d={`M ${w - 170} ${BEZEL + 12} L ${w - c - 8} ${BEZEL + 12} L ${w - BEZEL - 12} ${c + 8} L ${w - BEZEL - 12} ${c + 70}`} />
-            <path d={`M ${w - BEZEL - 12} ${h - c - 70} L ${w - BEZEL - 12} ${h - c - 8} L ${w - c - 8} ${h - BEZEL - 12} L ${w - 170} ${h - BEZEL - 12}`} />
+          {/* front: smoked glass */}
+          <path d={glass} fill={`url(#${id}g)`} />
+          <path d={glass} fill={`url(#${id}gr)`} />
+          {/* brackets machined into the corners */}
+          <path d={trFacet} fill={`url(#${id}fa)`} stroke="#8fd9c2" strokeOpacity="0.55" strokeWidth="1" strokeLinejoin="round" />
+          <path d={brFacet} fill={`url(#${id}fa)`} stroke="#8fd9c2" strokeOpacity="0.55" strokeWidth="1" strokeLinejoin="round" />
+          <g fill="none" stroke="#8fd9c2" strokeOpacity="0.35" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round">
+            <path d={trLine} />
+            <path d={brLine} />
+            <path d={tlLine} />
           </g>
-          <g stroke="#8ee65a" strokeWidth="3" strokeLinecap="round" opacity="0.7">
-            <path d={`M ${w - c - 2} ${BEZEL + 14} L ${w - BEZEL - 14} ${c + 2}`} />
-            <path d={`M ${w - BEZEL - 14} ${h - c - 2} L ${w - c - 2} ${h - BEZEL - 14}`} />
-          </g>
-          {/* grooves cut into the rim */}
-          <g stroke="#05110a" strokeWidth="2" opacity="0.8">
-            {[0.32, 0.36, 0.4].map((p) => (
-              <path key={p} d={`M 2 ${h * p} L ${BEZEL - 2} ${h * p}`} />
-            ))}
-            {[0.6, 0.64].map((p) => (
-              <path key={p} d={`M ${w - BEZEL + 2} ${h * p} L ${w - 2} ${h * p}`} />
-            ))}
-          </g>
-
-          {/* neon edge + a light that travels along it */}
-          <path d={outer} fill="none" stroke={`url(#${id}e)`} strokeWidth="2" filter={`url(#${id}f)`} />
-          <path className="au-sweep" pathLength={100} d={outer} fill="none" stroke="#e8ffd6" strokeWidth="2.5" strokeLinecap="round" filter={`url(#${id}f)`} />
+          {/* glass edge, with a brighter catch-light along the top */}
+          <path d={glass} fill="none" stroke={`url(#${id}ge)`} strokeWidth="1.5" strokeLinejoin="round" />
+          <path d={`M ${x0 + GLASS.cTL + 4} ${y0 + 1} L ${x1 - c - 130} ${y0 + 1}`} stroke="#d9fff1" strokeOpacity="0.35" strokeWidth="1" />
         </svg>
       )}
       <div className="relative flex h-full flex-col">{children}</div>
@@ -486,7 +506,9 @@ export default function AboutUs() {
   const baseId = useSvgId()
 
   const leftContent = (
-    <div className={`flex h-full flex-col px-8 sm:px-11 ${wide ? 'pb-[3.2vh] pt-[64px]' : 'pb-10 pt-12'}`}>
+    <div
+      className={`flex h-full flex-col pl-[52px] pr-10 sm:pl-[60px] sm:pr-12 ${wide ? 'pb-[calc(22px+3vh)] pt-[72px]' : 'pb-14 pt-14'}`}
+    >
       <div className="flex flex-1 flex-col justify-center">
         <motion.h2
           className="text-[clamp(30px,min(5.4vh,3.3vw),54px)] font-extrabold leading-[1.06] tracking-tight"
@@ -509,7 +531,7 @@ export default function AboutUs() {
         </div>
 
         <motion.p
-          className="max-w-xl text-[clamp(14px,1.95vh,18px)] leading-[1.65] text-slate-300"
+          className="max-w-xl text-[clamp(13px,min(1.95vh,1.15vw),18px)] leading-[1.65] text-slate-300"
           initial={{ opacity: 0, y: 16 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={inView}
@@ -525,7 +547,7 @@ export default function AboutUs() {
           <span className="grid h-9 w-9 place-items-center rounded-full bg-moss-400/15">
             <Leaf className="h-[18px] w-[18px] text-moss-300" />
           </span>
-          <span className="text-[13px] font-semibold uppercase tracking-[0.3em] text-moss-300 sm:text-sm">
+          <span className="whitespace-nowrap text-[clamp(11px,0.85vw,14px)] font-semibold uppercase tracking-[0.3em] text-moss-300">
             Plant <span className="mx-1.5 text-moss-500">•</span> Grow <span className="mx-1.5 text-moss-500">•</span> Thrive
           </span>
         </div>
@@ -545,7 +567,7 @@ export default function AboutUs() {
       </div>
       <span className="mt-[clamp(8px,2vh,20px)] h-px w-full bg-gradient-to-r from-moss-400/80 via-moss-400/30 to-transparent" aria-hidden />
 
-      <div className="mt-[clamp(8px,2.2vh,22px)] space-y-[1.2vh] text-[clamp(13px,1.75vh,16px)] leading-[1.55] text-slate-300">
+      <div className="mt-[clamp(8px,2.2vh,22px)] space-y-[1.2vh] text-[clamp(12px,min(1.75vh,1.02vw),16px)] leading-[1.55] text-slate-300">
         <p>We are on a mission to fight food adulteration, reduce industrial pollution and restore nature.</p>
         <p>
           Through our Web3-powered platform, we enable people to grow virtual and real trees, support organic
@@ -569,7 +591,7 @@ export default function AboutUs() {
               <f.icon className="h-5 w-5 text-moss-300" />
             </span>
             <span className="h-px w-4 bg-moss-400/50" aria-hidden />
-            <span className="text-[clamp(14px,1.9vh,16px)] font-medium text-slate-100">{f.label}</span>
+            <span className="text-[clamp(13px,min(1.9vh,1.1vw),16px)] font-medium text-slate-100">{f.label}</span>
           </motion.li>
         ))}
       </ul>
