@@ -5,23 +5,24 @@ import { Leaf, ShieldCheck, Globe2, Heart, ArrowRight, ArrowDown, Plus, Bookmark
 import './AboutUs.css'
 
 /*
- * About Us — two neon-edged plates sitting on a notched base layer.
+ * About Us — a smoked-glass panel (left) and a stepped card (right) on one
+ * neon-edged underneath layer, laid out from the shape-lab design.
  *
- * Every frame is an SVG path computed from its box's real size, so edges,
- * chamfers and the notches that hold the controls (the "+" button, the
- * "About us" tab, Logout, Scroll Down, Accounting, like and save) stay
- * crisp at any width. (The previous About Us, the 3D story book, is kept
- * in StoryBook.tsx and switched off in Home.tsx.)
+ * Every outline is an SVG path computed from the real stage size: the big
+ * proportions follow the width, while corners, slants and offsets stay in
+ * px, so the composition holds its look at any screen size. (The previous
+ * About Us, the 3D story book, is kept in StoryBook.tsx and switched off in
+ * Home.tsx.)
  */
 
 // ── geometry (px, in the stage's coordinates) ─────────────────────────
 const PLUS = 48 // "+" button, top-left corner
-const TAB = { x: 128, w: 236, h: 56 } // "About us" tab
+const TAB = { x: 128, w: 236, h: 56 } // "About us" tab (phones)
+const TAB_WIDE = { x: 149, y: 17, w: 252, h: 62 } // "About us" tab, as placed in the shape lab
 const PILL = { w: 236, h: 56 } // scroll cue, bottom centre
 const SLOT = { w: 220, h: 40 } // Logout / Accounting: flat tabs on the underneath layer
 const ROUND = 48 // like / save buttons, bottom-right corner
 const CARD_TOP = 36 // cards start this far below the stage top
-const CARD_BOTTOM = 96 // and end this far above its bottom (room for the tabs on the layer)
 const GAP = 12 // air between a notch and what sits in it
 const STEP = 24 // the right card's raised top-right edge
 
@@ -66,13 +67,6 @@ const topNotch = (y: number, n: Notch) =>
   `L ${n.b - n.r} ${y + n.depth} A ${n.r} ${n.r} 0 0 0 ${n.b} ${y + n.depth - n.r} ` +
   `L ${n.b} ${y + n.r} A ${n.r} ${n.r} 0 0 1 ${n.b + n.r} ${y} `
 
-/** A notch cut UP into a bottom edge at height y, travelling right→left. */
-const bottomNotch = (y: number, n: Notch) =>
-  `L ${n.b + n.r} ${y} A ${n.r} ${n.r} 0 0 1 ${n.b} ${y - n.r} ` +
-  `L ${n.b} ${y - n.depth + n.r} A ${n.r} ${n.r} 0 0 0 ${n.b - n.r} ${y - n.depth} ` +
-  `L ${n.a + n.r} ${y - n.depth} A ${n.r} ${n.r} 0 0 0 ${n.a} ${y - n.depth + n.r} ` +
-  `L ${n.a} ${y - n.r} A ${n.r} ${n.r} 0 0 1 ${n.a - n.r} ${y} `
-
 /** Closes a shape whose top-left corner is cut out to (c.x, c.y): left edge up, round the cut. */
 const topLeftCut = (x: number, y: number, c: Cut) =>
   `L ${x} ${c.y + c.r1} A ${c.r1} ${c.r1} 0 0 1 ${x + c.r1} ${c.y} ` +
@@ -96,47 +90,79 @@ function cardPath(w: number, h: number, r: number, stepAt: number, cw: number, c
 }
 
 /**
- * Bottom controls, by stage width. Logout and Accounting lie flat on the
- * underneath layer, lined up with the text of the card above each; only the
- * scroll cue sits in a notch, sticking out of the layer's bottom edge.
+ * The wide layout, measured from the shape-lab design (stage coordinates,
+ * px). Horizontal splits are fractions of the stage width; everything that
+ * should keep its size — corner radii, slants, the bottom band — is in px,
+ * anchored to the top or the bottom of the stage.
  */
-const bottomSlots = (W: number) => {
-  const rightX = ((W - 28) * 0.95) / 2 + 28 // grid: 0.95fr / 1.05fr with a 28px gap
-  const notchEnd = W / 2 + PILL.w / 2 + GAP + 24
+function design(W: number, H: number) {
+  // on shorter screens the bottom band and the card's step shrink a little, so the content keeps its room
+  const k = Math.min(1, Math.max(0.64, 1 - (770 - H) * 0.0016))
+  const glass = { x: 0, y: 73, w: Math.round(W * 0.4565), h: Math.round(H - 128 * k - 6 - 73) }
+  const cardX = Math.round(W * 0.4819)
+  const card = { x: cardX, y: 0, w: W - cardX, h: Math.round(H - 134 * k) }
+  const step = Math.round(80 * k) // top of the card's lower left part
+  const layer = {
+    x0: 66, // left edge (the glass reaches past it)
+    x1: W - 43, // right edge (the card reaches past it)
+    y0: 35, // top edge: runs from behind the tab into the card's step
+    yLeft: H - 60 * k, // bottom under the glass
+    yNotch: H - 110 * k, // the raised recess above the scroll cue
+    yMid: H - (98 * k - 27), // bottom under Accounting (always clear of the button row)
+    yRight: H - 96 * k, // the short ledge that carries like + save
+    a: Math.round(W * 0.29), // recess, left side
+    b: Math.round(W * 0.595), // recess, right side
+    m: Math.round(W * 0.802), // where the bottom rises to the ledge
+  }
+  // like / save sit on the ledge's line; Logout and Accounting share one row and one width
+  const saveX = layer.x1 - 50 - ROUND / 2
+  const likeX = saveX - 94
+  const rowY = Math.round(H - 98 * k - SLOT.h / 2)
+  const accountingX = layer.b + 36
+  const slotW = Math.round(Math.max(140, Math.min(SLOT.w, likeX - 24 - accountingX, layer.a - 24 - 115)))
   return {
-    scrollX: Math.round(W / 2 - PILL.w / 2),
-    logoutX: 60, // the left card's text column
-    accountingX: Math.round(Math.max(rightX + 40, notchEnd)), // the right card's text column
-    // vertically centred in the band between the cards and the layer's bottom edge
-    tabBottom: PILL.h / 2 + (CARD_BOTTOM - PILL.h / 2 - SLOT.h) / 2,
+    glass,
+    card,
+    step,
+    layer,
+    scrollX: Math.round((layer.a + layer.b) / 2 - PILL.w / 2),
+    logoutX: 115,
+    accountingX,
+    slotW,
+    rowY,
+    likeX,
+    saveX,
+    roundY: layer.yRight - ROUND / 2,
   }
 }
 
-/**
- * The underneath layer: ONE plate under both panels (like the reference's dark
- * panel). Its edges are what shows around them: the neon on the left, the line
- * from the tab, the right side and the chamfered bottom-right, and the bottom
- * edge, with notches for the "+", the tab and the scroll cue.
- */
+/** The underneath layer, drawn clockwise. */
 function layerPath(W: number, H: number) {
-  const x0 = 0
-  const x1 = W + 16 // a strip shows to the right of the right card
-  const y0 = TAB.h / 2 // top edge runs through the tab's centre
-  const y1 = H - PILL.h / 2 // bottom edge runs through the bottom controls
-  const r = 28
-  const c = 46
-  const cut: Cut = { x: PLUS + GAP, y: PLUS + GAP, r1: 12, r2: 14 }
-  const top: Notch = { a: TAB.x - GAP, b: TAB.x + TAB.w + GAP, depth: TAB.h / 2 + GAP, r: 14 }
-  // only the scroll cue gets a notch; Logout and Accounting lie on the layer itself
-  const { scrollX } = bottomSlots(W)
-  const bottoms = bottomNotch(y1, { a: scrollX - GAP, b: scrollX + PILL.w + GAP, depth: PILL.h / 2 + GAP, r: 12 })
+  const { x0, x1, y0, yLeft, yNotch, yMid, yRight, a, b, m } = design(W, H).layer
+  const rc = 11 // recess corners
   return (
-    `M ${cut.x + cut.r1} ${y0} ` +
-    topNotch(y0, top) +
-    `L ${x1 - r} ${y0} A ${r} ${r} 0 0 1 ${x1} ${y0 + r} L ${x1} ${y1 - c} L ${x1 - c} ${y1} ` +
-    bottoms +
-    `L ${x0 + r} ${y1} A ${r} ${r} 0 0 1 ${x0} ${y1 - r} ` +
-    topLeftCut(x0, y0, cut)
+    `M ${x0 + 16} ${y0} L ${x1 - 28} ${y0} A 28 28 0 0 1 ${x1} ${y0 + 28} ` +
+    `L ${x1} ${yRight - 10} A 10 10 0 0 1 ${x1 - 10} ${yRight} ` +
+    // a short slant down from the ledge to the bottom under Accounting
+    `L ${m + 26} ${yRight} Q ${m + 22} ${yRight} ${m + 19} ${yRight + 3} L ${m + 3} ${yMid - 3} Q ${m} ${yMid} ${m - 4} ${yMid} ` +
+    // the recess above the scroll cue
+    `L ${b + rc} ${yMid} A ${rc} ${rc} 0 0 1 ${b} ${yMid - rc} L ${b} ${yNotch + rc} A ${rc} ${rc} 0 0 0 ${b - rc} ${yNotch} ` +
+    `L ${a + rc} ${yNotch} A ${rc} ${rc} 0 0 0 ${a} ${yNotch + rc} L ${a} ${yLeft - rc} A ${rc} ${rc} 0 0 1 ${a - rc} ${yLeft} ` +
+    `L ${x0 + 22} ${yLeft} A 22 22 0 0 1 ${x0} ${yLeft - 22} L ${x0} ${y0 + 16} A 16 16 0 0 1 ${x0 + 16} ${y0} Z`
+  )
+}
+
+/** The right card: left part lower, a 90 × 80 slant up to the raised right part; stepped bottom-right. */
+function stepCardPath(w: number, h: number, s: number) {
+  // s: top of the left part (the raised right part starts at 0)
+  const sx = Math.round(w * 0.44) // where the top slants up
+  const hr = h - 45 // bottom of the raised right part
+  const bx = w - 166 // where the bottom slants down
+  return (
+    `M 24 ${s} L ${sx - 8} ${s} Q ${sx} ${s} ${sx + 6} ${s - 6} L ${sx + 84} 6 Q ${sx + 90} 0 ${sx + 98} 0 ` +
+    `L ${w - 28} 0 A 28 28 0 0 1 ${w} 28 L ${w} ${hr - 14} A 14 14 0 0 1 ${w - 14} ${hr} ` +
+    `L ${bx + 6} ${hr} Q ${bx} ${hr} ${bx - 5} ${hr + 3} L ${bx - 78} ${h - 3} Q ${bx - 83} ${h} ${bx - 89} ${h} ` +
+    `L 24 ${h} A 24 24 0 0 1 0 ${h - 24} L 0 ${s + 24} A 24 24 0 0 1 24 ${s} Z`
   )
 }
 
@@ -189,11 +215,11 @@ function useRemembered(key: string) {
 const ring =
   'shadow-[0_0_0_1.5px_rgba(142,230,90,0.65),0_0_18px_-6px_rgba(142,230,90,0.7)] hover:shadow-[0_0_0_1.5px_rgba(184,255,134,1),0_0_26px_-4px_rgba(142,230,90,0.9)]'
 
-function AboutTab({ className = '' }: { className?: string }) {
+function AboutTab({ className = '', w = TAB.w, h = TAB.h }: { className?: string; w?: number; h?: number }) {
   return (
     <div
-      className={`au-breathe flex items-center gap-4 rounded-full bg-gradient-to-b from-[#0d2a17] to-[#06160d] pl-2 pr-8 ${className}`}
-      style={{ width: TAB.w, height: TAB.h }}
+      className={`au-breathe flex items-center justify-center gap-4 rounded-full bg-gradient-to-b from-[#0d2a17] to-[#06160d] pl-2 pr-8 ${className}`}
+      style={{ width: w, height: h }}
     >
       <span className="grid h-10 w-10 place-items-center rounded-full bg-moss-400/15 ring-1 ring-moss-400/50">
         <Leaf className="au-sway h-5 w-5 text-moss-300" />
@@ -202,6 +228,10 @@ function AboutTab({ className = '' }: { className?: string }) {
     </div>
   )
 }
+
+/** Like / save on the underneath layer: dark discs with a pale ring. */
+const disc =
+  'border-2 border-[#d6ecd2]/80 bg-[#0a2a17] text-[#e9f6e6] shadow-[0_6px_14px_-4px_rgba(0,0,0,0.65)] hover:border-white hover:bg-[#0f3a1f]'
 
 /** Set into the layer's surface rather than floating above it. */
 const inset =
@@ -213,12 +243,14 @@ function RoundButton({
   pressed,
   onClick,
   embedded = false,
+  variant,
   children,
 }: {
   label: string
   pressed?: boolean
   onClick?: () => void
   embedded?: boolean
+  variant?: 'disc'
   children: ReactNode
 }) {
   return (
@@ -228,7 +260,7 @@ function RoundButton({
       aria-pressed={pressed}
       onClick={onClick}
       className={`grid place-items-center rounded-full text-moss-200 transition-[box-shadow,color,transform,background-color,border-color] duration-300 hover:text-white active:scale-95 ${
-        embedded ? inset : `bg-gradient-to-b from-[#123a20] to-[#06160d] ${ring}`
+        variant === 'disc' ? disc : embedded ? inset : `bg-gradient-to-b from-[#123a20] to-[#06160d] ${ring}`
       }`}
       style={{ width: ROUND, height: ROUND }}
     >
@@ -238,15 +270,16 @@ function RoundButton({
 }
 
 /**
- * Logout / Accounting: flat tabs set into the underneath layer.
+ * Logout / Accounting: an identical pair of light, raised plates on the
+ * underneath layer — one component, so they always match.
  * Placeholders for now — wire their onClick when the features exist.
  */
-function SlotButton({ label }: { label: string }) {
+function SlotButton({ label, width = SLOT.w }: { label: string; width?: number }) {
   return (
     <button
       type="button"
-      className={`rounded-lg text-[13px] font-semibold uppercase tracking-[0.3em] text-moss-200 transition-colors duration-300 hover:text-white ${inset}`}
-      style={{ width: SLOT.w, height: SLOT.h }}
+      className="rounded-[10px] bg-gradient-to-b from-[#eef8ea] to-[#b7cdb3] text-[12.5px] font-bold uppercase tracking-[0.22em] text-[#0b2a17] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-2px_0_rgba(0,0,0,0.12),0_6px_14px_-4px_rgba(0,0,0,0.65)] transition-[filter,transform] duration-200 hover:brightness-110 active:translate-y-px"
+      style={{ width, height: SLOT.h }}
     >
       {label}
     </button>
@@ -270,6 +303,24 @@ function ScrollCue() {
       <span className="text-sm font-medium text-slate-200">Scroll Down</span>
       <ArrowDown className="au-nod ml-auto h-4 w-4 text-moss-300" />
     </a>
+  )
+}
+
+function LikeButton({ variant }: { variant?: 'disc' }) {
+  const [liked, toggle] = useRemembered('gw-about-liked')
+  return (
+    <RoundButton label="Like" pressed={liked} onClick={toggle} embedded variant={variant}>
+      <Heart className={`h-5 w-5 transition-colors ${liked ? 'fill-moss-400 text-moss-300' : ''}`} />
+    </RoundButton>
+  )
+}
+
+function SaveButton({ variant }: { variant?: 'disc' }) {
+  const [saved, toggle] = useRemembered('gw-about-saved')
+  return (
+    <RoundButton label="Save" pressed={saved} onClick={toggle} embedded variant={variant}>
+      <Bookmark className={`h-5 w-5 transition-colors ${saved ? 'fill-moss-400 text-moss-300' : ''}`} />
+    </RoundButton>
   )
 }
 
@@ -436,13 +487,69 @@ function LeftPlate({ docked, children }: { docked: boolean; children: ReactNode 
   )
 }
 
+/** Smoked glass for the wide layout: small cuts top-left / bottom-left, big ones on the right. */
+function glassPanelPath(w: number, h: number) {
+  const s = 17
+  const c = 52
+  return `M ${s} 0 L ${w - c} 0 L ${w} ${c} L ${w} ${h - c} L ${w - c} ${h} L ${s} ${h} L 0 ${h - s} L 0 ${s} Z`
+}
+
+function GlassPanel({ w, h, children }: { w: number; h: number; children: ReactNode }) {
+  const id = useSvgId()
+  const glass = glassPanelPath(w, h)
+  const c = 52
+  const t = 10 // facet thickness
+  const trFacet = `M ${w - c - 118} 0 L ${w - c - 106} ${t} L ${w - c - 4} ${t} L ${w - t} ${c + 4} L ${w - t} ${c + 74} L ${w} ${c + 86} L ${w} ${c} L ${w - c} 0 Z`
+  const brFacet = `M ${w - c - 118} ${h} L ${w - c - 106} ${h - t} L ${w - c - 4} ${h - t} L ${w - t} ${h - c - 4} L ${w - t} ${h - c - 74} L ${w} ${h - c - 86} L ${w} ${h - c} L ${w - c} ${h} Z`
+  const trLine = `M ${w - c - 60} ${t + 8} L ${w - c + 2} ${t + 8} L ${w - t - 8} ${c + 2} L ${w - t - 8} ${c + 40}`
+  const brLine = `M ${w - c - 60} ${h - t - 8} L ${w - c + 2} ${h - t - 8} L ${w - t - 8} ${h - c - 2} L ${w - t - 8} ${h - c - 40}`
+  const tlLine = `M 9 70 L 9 23 L 23 9 L 90 9`
+  return (
+    <div className="relative h-full w-full">
+      <svg className="pointer-events-none absolute inset-0 overflow-visible" width={w} height={h} aria-hidden>
+        <defs>
+          <linearGradient id={`${id}g`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#123a31" stopOpacity="0.96" />
+            <stop offset="0.55" stopColor="#0a241c" stopOpacity="0.96" />
+            <stop offset="1" stopColor="#051510" stopOpacity="0.97" />
+          </linearGradient>
+          <pattern id={`${id}gr`} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(-38)">
+            <line x1="0" y1="0" x2="0" y2="4" stroke="#bff5e2" strokeOpacity="0.045" strokeWidth="1" />
+          </pattern>
+          <linearGradient id={`${id}ge`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#9fe6cf" stopOpacity="0.75" />
+            <stop offset="0.5" stopColor="#5fa58f" stopOpacity="0.45" />
+            <stop offset="1" stopColor="#9fe6cf" stopOpacity="0.7" />
+          </linearGradient>
+          <linearGradient id={`${id}fa`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#3c7a69" stopOpacity="0.55" />
+            <stop offset="1" stopColor="#1b4a3e" stopOpacity="0.75" />
+          </linearGradient>
+        </defs>
+        <path d={glass} fill={`url(#${id}g)`} />
+        <path d={glass} fill={`url(#${id}gr)`} />
+        <path d={trFacet} fill={`url(#${id}fa)`} stroke="#8fd9c2" strokeOpacity="0.55" strokeWidth="1" strokeLinejoin="round" />
+        <path d={brFacet} fill={`url(#${id}fa)`} stroke="#8fd9c2" strokeOpacity="0.55" strokeWidth="1" strokeLinejoin="round" />
+        <g fill="none" stroke="#8fd9c2" strokeOpacity="0.35" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round">
+          <path d={trLine} />
+          <path d={brLine} />
+          <path d={tlLine} />
+        </g>
+        <path d={glass} fill="none" stroke={`url(#${id}ge)`} strokeWidth="1.5" strokeLinejoin="round" />
+        <path d={`M 21 1 L ${w - c - 130} 1`} stroke="#d9fff1" strokeOpacity="0.35" strokeWidth="1" />
+      </svg>
+      <div className="relative flex h-full flex-col">{children}</div>
+    </div>
+  )
+}
+
 /** The right card: neon frame, raised top-right edge, the tree photo clipped to its shape. */
-function RightCard({ children }: { children: ReactNode }) {
+function RightCard({ children, stepped }: { children: ReactNode; stepped?: number }) {
   const [ref, { w, h }] = useSize<HTMLDivElement>()
   const id = useSvgId()
-  const cw = ROUND * 2 + 10 + GAP // room for like + save
+  const cw = ROUND * 2 + 10 + GAP // room for like + save (phones)
   const ch = ROUND + GAP
-  const d = w ? cardPath(w, h, 28, Math.round(w * 0.6), cw, ch) : ''
+  const d = !w ? '' : stepped ? stepCardPath(w, h, stepped) : cardPath(w, h, 28, Math.round(w * 0.6), cw, ch)
   const [tilt, setTilt] = useState({ x: 0, y: 0 })
   const reduce = useReducedMotion()
 
@@ -514,10 +621,12 @@ function RightCard({ children }: { children: ReactNode }) {
         </>
       )}
       <div className="relative h-full">{children}</div>
-      {/* like + save sit in the card's bottom-right cut */}
-      <div className="absolute bottom-0 right-0 z-10">
-        <LikeSave />
-      </div>
+      {/* phones: like + save sit in the card's bottom-right cut (wide screens put them on the layer) */}
+      {!stepped && (
+        <div className="absolute bottom-0 right-0 z-10">
+          <LikeSave />
+        </div>
+      )}
     </div>
   )
 }
@@ -530,7 +639,7 @@ export default function AboutUs() {
 
   const leftContent = (
     <div
-      className={`flex h-full flex-col pl-[52px] pr-10 sm:pl-[60px] sm:pr-12 ${wide ? 'pb-[calc(22px+3vh)] pt-[72px]' : 'pb-14 pt-14'}`}
+      className={`flex h-full flex-col ${wide ? 'pb-[clamp(20px,3vh,32px)] pl-[clamp(32px,3.4vw,52px)] pr-[clamp(28px,3vw,48px)] pt-[clamp(40px,6vh,60px)]' : 'pb-14 pl-[52px] pr-10 pt-14 sm:pl-[60px] sm:pr-12'}`}
     >
       <div className="flex flex-1 flex-col justify-center">
         <motion.h2
@@ -566,11 +675,11 @@ export default function AboutUs() {
       </div>
 
       <div className="pt-[clamp(16px,2.6vh,28px)]">
-        <div className="mx-auto flex w-fit items-center gap-4 rounded-full border border-moss-400/50 bg-[#06160d]/80 py-[clamp(6px,1vh,10px)] pl-2.5 pr-7 shadow-[0_0_24px_-8px_rgba(142,230,90,0.6)]">
+        <div className="mx-auto flex w-fit max-w-full items-center gap-3 rounded-full border border-moss-400/50 bg-[#06160d]/80 py-[clamp(6px,1vh,10px)] pl-2.5 pr-5 sm:gap-4 sm:pr-7 shadow-[0_0_24px_-8px_rgba(142,230,90,0.6)]">
           <span className="grid h-9 w-9 place-items-center rounded-full bg-moss-400/15">
             <Leaf className="h-[18px] w-[18px] text-moss-300" />
           </span>
-          <span className="whitespace-nowrap text-[clamp(11px,0.85vw,14px)] font-semibold uppercase tracking-[0.3em] text-moss-300">
+          <span className="whitespace-nowrap text-[clamp(11px,0.85vw,14px)] font-semibold uppercase tracking-[0.18em] text-moss-300 sm:tracking-[0.3em]">
             Plant <span className="mx-1.5 text-moss-500">•</span> Grow <span className="mx-1.5 text-moss-500">•</span> Thrive
           </span>
         </div>
@@ -579,7 +688,7 @@ export default function AboutUs() {
   )
 
   const rightContent = (
-    <div className="flex h-full flex-col px-7 pb-[84px] pt-[58px] sm:px-10 lg:w-[58%] lg:pb-[2.6vh] lg:pr-0 lg:pt-[clamp(28px,4.6vh,56px)]">
+    <div className="flex h-full flex-col px-7 pb-[84px] pt-[58px] sm:px-10 lg:w-[58%] lg:pb-[clamp(10px,2.4vh,26px)] lg:pl-9 lg:pr-0 lg:pt-[calc(var(--au-step,80px)+clamp(10px,2.6vh,28px))]">
       <div className="flex items-center gap-4">
         <span className="grid h-[clamp(36px,5.6vh,54px)] w-[clamp(36px,5.6vh,54px)] shrink-0 place-items-center rounded-full bg-[#06160d] shadow-[0_0_0_1.5px_rgba(142,230,90,0.75),0_0_20px_-4px_rgba(142,230,90,0.7)]">
           <Leaf className="h-6 w-6 text-moss-300" />
@@ -677,91 +786,109 @@ export default function AboutUs() {
       aria-label="About us"
       className={wide ? 'relative flex min-h-[100svh] items-center pb-4 pt-[84px]' : 'relative py-16'}
     >
-      <div className="container-page">
+      <div className={wide ? 'mx-auto w-full max-w-[1420px] px-5 sm:px-10' : 'container-page'}>
         {wide ? (
           <div
             ref={stageRef}
             className="relative"
             // one screen: the viewport minus the header and a little air, within sane limits
-            style={{ paddingTop: CARD_TOP, paddingBottom: CARD_BOTTOM, height: 'clamp(540px, calc(100svh - 100px), 860px)' }}
+            style={{ height: 'clamp(540px, calc(100svh - 100px), 860px)' }}
           >
-            {/* the underneath layer: one neon-edged plate under both panels */}
             {stage.w > 0 &&
               (() => {
+                const g = design(stage.w, stage.h)
                 const d = layerPath(stage.w, stage.h)
                 return (
-                  <svg className="pointer-events-none absolute inset-0 overflow-visible" width={stage.w} height={stage.h} aria-hidden>
-                    <defs>
-                      <linearGradient id={`${baseId}fill`} x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0" stopColor="#0f3a1b" />
-                        <stop offset="0.5" stopColor="#061a0e" />
-                        <stop offset="1" stopColor="#0d3418" />
-                      </linearGradient>
-                      <linearGradient id={`${baseId}edge`} x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0" stopColor="#c6ff9c" />
-                        <stop offset="0.3" stopColor="#8ee65a" stopOpacity="0.85" />
-                        <stop offset="0.6" stopColor="#69c248" stopOpacity="0.55" />
-                        <stop offset="1" stopColor="#c6ff9c" />
-                      </linearGradient>
-                      <pattern id={`${baseId}gr`} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(-38)">
-                        <line x1="0" y1="0" x2="0" y2="4" stroke="#bff5e2" strokeOpacity="0.03" strokeWidth="1" />
-                      </pattern>
-                      <clipPath id={`${baseId}clip`}>
-                        <path d={d} />
-                      </clipPath>
-                      <filter id={`${baseId}blur`} x="-5%" y="-5%" width="110%" height="110%">
-                        <feGaussianBlur stdDeviation="10" />
-                      </filter>
-                      <GlowFilter id={`${baseId}f`} />
-                    </defs>
-                    <motion.g
-                      initial={{ opacity: 0 }}
-                      whileInView={{ opacity: 1 }}
-                      viewport={inView}
-                      transition={{ duration: 0.9, ease: 'easeOut' }}
-                    >
-                      <path d={d} fill={`url(#${baseId}fill)`} />
-                      <path d={d} fill={`url(#${baseId}gr)`} />
-                      {/* glow bleeding inward from the edge */}
-                      <g clipPath={`url(#${baseId}clip)`}>
-                        <path d={d} fill="none" stroke="#8ee65a" strokeOpacity="0.42" strokeWidth="28" filter={`url(#${baseId}blur)`} />
-                      </g>
-                    </motion.g>
-                    <motion.path
-                      d={d}
-                      fill="none"
-                      stroke={`url(#${baseId}edge)`}
-                      strokeWidth="2.5"
-                      filter={`url(#${baseId}f)`}
-                      initial={{ pathLength: 0 }}
-                      whileInView={{ pathLength: 1 }}
-                      viewport={inView}
-                      transition={{ duration: 1.8, ease: 'easeInOut' }}
-                    />
-                    <path className="au-sweep" pathLength={100} d={d} fill="none" stroke="#efffe0" strokeWidth="2.5" strokeLinecap="round" filter={`url(#${baseId}f)`} />
-                  </svg>
-                )
-              })()}
-
-            <div className="relative z-10 grid h-full grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] grid-rows-[minmax(0,1fr)] gap-7">
-              {left}
-              {right}
-            </div>
-
-            {dock({ left: 0, top: 0 }, 0.2, -12, (
-              <RoundButton label="Add">
-                <Plus className="h-6 w-6" />
-              </RoundButton>
-            ))}
-            {dock({ left: TAB.x, top: 0 }, 0.25, -16, <AboutTab />)}
-            {stage.w > 0 &&
-              (() => {
-                const b = bottomSlots(stage.w)
-                return (
                   <>
-                    {dock({ left: b.logoutX, bottom: b.tabBottom }, 0.8, 10, <SlotButton label="Logout" />, 'logout')}
-                    {dock({ left: b.scrollX, bottom: 0 }, 0.9, 14, <ScrollCue />, 'scroll')}
-                    {dock({ left: b.accountingX, bottom: b.tabBottom }, 1, 10, <SlotButton label="Accounting" />, 'accounting')}
+                    {/* the underneath layer: one neon-edged plate under both panels */}
+                    <svg className="pointer-events-none absolute inset-0 overflow-visible" width={stage.w} height={stage.h} aria-hidden>
+                      <defs>
+                        <linearGradient id={`${baseId}fill`} x1="0" y1="0" x2="1" y2="1">
+                          <stop offset="0" stopColor="#0f3a1b" />
+                          <stop offset="0.5" stopColor="#061a0e" />
+                          <stop offset="1" stopColor="#0d3418" />
+                        </linearGradient>
+                        <linearGradient id={`${baseId}edge`} x1="0" y1="0" x2="1" y2="1">
+                          <stop offset="0" stopColor="#c6ff9c" />
+                          <stop offset="0.3" stopColor="#8ee65a" stopOpacity="0.85" />
+                          <stop offset="0.6" stopColor="#69c248" stopOpacity="0.55" />
+                          <stop offset="1" stopColor="#c6ff9c" />
+                        </linearGradient>
+                        <pattern id={`${baseId}gr`} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(-38)">
+                          <line x1="0" y1="0" x2="0" y2="4" stroke="#bff5e2" strokeOpacity="0.03" strokeWidth="1" />
+                        </pattern>
+                        <clipPath id={`${baseId}clip`}>
+                          <path d={d} />
+                        </clipPath>
+                        <filter id={`${baseId}blur`} x="-5%" y="-5%" width="110%" height="110%">
+                          <feGaussianBlur stdDeviation="10" />
+                        </filter>
+                        <GlowFilter id={`${baseId}f`} />
+                      </defs>
+                      <motion.g
+                        initial={{ opacity: 0 }}
+                        whileInView={{ opacity: 1 }}
+                        viewport={inView}
+                        transition={{ duration: 0.9, ease: 'easeOut' }}
+                      >
+                        <path d={d} fill={`url(#${baseId}fill)`} />
+                        <path d={d} fill={`url(#${baseId}gr)`} />
+                        {/* glow bleeding inward from the edge */}
+                        <g clipPath={`url(#${baseId}clip)`}>
+                          <path d={d} fill="none" stroke="#8ee65a" strokeOpacity="0.42" strokeWidth="28" filter={`url(#${baseId}blur)`} />
+                        </g>
+                      </motion.g>
+                      <motion.path
+                        d={d}
+                        fill="none"
+                        stroke={`url(#${baseId}edge)`}
+                        strokeWidth="2.5"
+                        filter={`url(#${baseId}f)`}
+                        initial={{ pathLength: 0 }}
+                        whileInView={{ pathLength: 1 }}
+                        viewport={inView}
+                        transition={{ duration: 1.8, ease: 'easeInOut' }}
+                      />
+                      <path className="au-sweep" pathLength={100} d={d} fill="none" stroke="#efffe0" strokeWidth="2.5" strokeLinecap="round" filter={`url(#${baseId}f)`} />
+                    </svg>
+
+                    {/* left: smoked glass */}
+                    <motion.div
+                      className="absolute z-10"
+                      style={{ left: g.glass.x, top: g.glass.y, width: g.glass.w, height: g.glass.h }}
+                      initial={{ opacity: 0, x: -40 }}
+                      whileInView={{ opacity: 1, x: 0 }}
+                      viewport={inView}
+                      transition={{ duration: 0.8, ease }}
+                    >
+                      <GlassPanel w={g.glass.w} h={g.glass.h}>
+                        {leftContent}
+                      </GlassPanel>
+                    </motion.div>
+
+                    {/* right: the stepped card */}
+                    <motion.div
+                      className="absolute z-10"
+                      style={{ left: g.card.x, top: g.card.y, width: g.card.w, height: g.card.h, ['--au-step' as string]: `${g.step}px` }}
+                      initial={{ opacity: 0, x: 40 }}
+                      whileInView={{ opacity: 1, x: 0 }}
+                      viewport={inView}
+                      transition={{ duration: 0.8, delay: 0.12, ease }}
+                    >
+                      <RightCard stepped={g.step}>{rightContent}</RightCard>
+                    </motion.div>
+
+                    {dock({ left: 1, top: 10 }, 0.2, -12, (
+                      <RoundButton label="Add">
+                        <Plus className="h-6 w-6" />
+                      </RoundButton>
+                    ), 'plus')}
+                    {dock({ left: TAB_WIDE.x, top: TAB_WIDE.y }, 0.25, -16, <AboutTab w={TAB_WIDE.w} h={TAB_WIDE.h} />, 'tab')}
+                    {dock({ left: g.logoutX, top: g.rowY }, 0.8, 10, <SlotButton label="Logout" width={g.slotW} />, 'logout')}
+                    {dock({ left: g.accountingX, top: g.rowY }, 0.9, 10, <SlotButton label="Accounting" width={g.slotW} />, 'accounting')}
+                    {dock({ left: g.likeX, top: g.roundY }, 1, 10, <LikeButton variant="disc" />, 'like')}
+                    {dock({ left: g.saveX, top: g.roundY }, 1.05, 10, <SaveButton variant="disc" />, 'save')}
+                    {dock({ left: g.scrollX, bottom: 0 }, 1.1, 14, <ScrollCue />, 'scroll')}
                   </>
                 )
               })()}
