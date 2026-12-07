@@ -105,24 +105,30 @@ const bottomSlots = (W: number) => {
   ]
 }
 
-/** Base layer: top edge runs through the tab's centre, bottom edge through the bottom controls. */
-function basePath(W: number, H: number) {
-  const x0 = -22
-  const x1 = W + 22
-  const y0 = TAB.h / 2
-  const y1 = H - PILL.h / 2
+/**
+ * The underneath layer: ONE plate under both panels (like the reference's dark
+ * panel). Its edges are what shows around them: the neon on the left, the line
+ * from the tab, the right side and the chamfered bottom-right, and the bottom
+ * edge running through the controls, each nested in its own notch.
+ */
+function layerPath(W: number, H: number) {
+  const x0 = 0
+  const x1 = W + 16 // a strip shows to the right of the right card
+  const y0 = TAB.h / 2 // top edge runs through the tab's centre
+  const y1 = H - PILL.h / 2 // bottom edge runs through the bottom controls
   const r = 28
+  const c = 46
+  const cut: Cut = { x: PLUS + GAP, y: PLUS + GAP, r1: 12, r2: 14 }
   const top: Notch = { a: TAB.x - GAP, b: TAB.x + TAB.w + GAP, depth: TAB.h / 2 + GAP, r: 14 }
   const bottoms = bottomSlots(W)
     .slice()
     .reverse() // the bottom edge is drawn right→left
-    .map((s) => bottomNotch(y1, { a: s.cx - s.w / 2 - GAP, b: s.cx + s.w / 2 + GAP, depth: s.h / 2 + GAP, r: 12 }))
+    .map((sl) => bottomNotch(y1, { a: sl.cx - sl.w / 2 - GAP, b: sl.cx + sl.w / 2 + GAP, depth: sl.h / 2 + GAP, r: 12 }))
     .join('')
-  const cut: Cut = { x: PLUS + GAP, y: PLUS + GAP, r1: 12, r2: 14 }
   return (
     `M ${cut.x + cut.r1} ${y0} ` +
     topNotch(y0, top) +
-    `L ${x1 - r} ${y0} A ${r} ${r} 0 0 1 ${x1} ${y0 + r} L ${x1} ${y1 - r} A ${r} ${r} 0 0 1 ${x1 - r} ${y1} ` +
+    `L ${x1 - r} ${y0} A ${r} ${r} 0 0 1 ${x1} ${y0 + r} L ${x1} ${y1 - c} L ${x1 - c} ${y1} ` +
     bottoms +
     `L ${x0 + r} ${y1} A ${r} ${r} 0 0 1 ${x0} ${y1 - r} ` +
     topLeftCut(x0, y0, cut)
@@ -384,13 +390,17 @@ function LeftPlate({ docked, children }: { docked: boolean; children: ReactNode 
             </filter>
           </defs>
 
-          {/* back: the neon frame, with a soft glow bleeding inward */}
-          <path d={frame} fill={`url(#${id}ff)`} />
-          <g clipPath={`url(#${id}fc)`}>
-            <path d={frame} fill="none" stroke="#8ee65a" strokeOpacity="0.45" strokeWidth="26" filter={`url(#${id}ib)`} />
-          </g>
-          <path d={frame} fill="none" stroke={`url(#${id}fe)`} strokeWidth="2.5" filter={`url(#${id}f)`} />
-          <path className="au-sweep" pathLength={100} d={frame} fill="none" stroke="#efffe0" strokeWidth="2.5" strokeLinecap="round" filter={`url(#${id}f)`} />
+          {/* back: the neon frame (phones only; on wide screens the shared underneath layer plays this part) */}
+          {!docked && (
+            <>
+              <path d={frame} fill={`url(#${id}ff)`} />
+              <g clipPath={`url(#${id}fc)`}>
+                <path d={frame} fill="none" stroke="#8ee65a" strokeOpacity="0.45" strokeWidth="26" filter={`url(#${id}ib)`} />
+              </g>
+              <path d={frame} fill="none" stroke={`url(#${id}fe)`} strokeWidth="2.5" filter={`url(#${id}f)`} />
+              <path className="au-sweep" pathLength={100} d={frame} fill="none" stroke="#efffe0" strokeWidth="2.5" strokeLinecap="round" filter={`url(#${id}f)`} />
+            </>
+          )}
 
           {/* front: smoked glass */}
           <path d={glass} fill={`url(#${id}g)`} />
@@ -662,31 +672,63 @@ export default function AboutUs() {
             // one screen: the viewport minus the header and a little air, within sane limits
             style={{ paddingTop: CARD_TOP, paddingBottom: CARD_BOTTOM, height: 'clamp(540px, calc(100svh - 100px), 860px)' }}
           >
-            {/* base layer: notched plate whose edges run through the docked controls */}
-            {stage.w > 0 && (
-              <svg className="pointer-events-none absolute inset-0 overflow-visible" width={stage.w} height={stage.h} aria-hidden>
-                <defs>
-                  <linearGradient id={`${baseId}s`} x1="0" y1="0" x2="1" y2="0">
-                    <stop offset="0" stopColor="#8ee65a" stopOpacity="0.3" />
-                    <stop offset="0.5" stopColor="#b8ff86" stopOpacity="0.85" />
-                    <stop offset="1" stopColor="#8ee65a" stopOpacity="0.3" />
-                  </linearGradient>
-                  <GlowFilter id={`${baseId}f`} blur={3} />
-                </defs>
-                <path d={basePath(stage.w, stage.h)} fill="#06180e" fillOpacity="0.55" />
-                <motion.path
-                  d={basePath(stage.w, stage.h)}
-                  fill="none"
-                  stroke={`url(#${baseId}s)`}
-                  strokeWidth="1.5"
-                  filter={`url(#${baseId}f)`}
-                  initial={{ pathLength: 0, opacity: 0 }}
-                  whileInView={{ pathLength: 1, opacity: 1 }}
-                  viewport={inView}
-                  transition={{ duration: 1.8, ease: 'easeInOut' }}
-                />
-              </svg>
-            )}
+            {/* the underneath layer: one neon-edged plate under both panels */}
+            {stage.w > 0 &&
+              (() => {
+                const d = layerPath(stage.w, stage.h)
+                return (
+                  <svg className="pointer-events-none absolute inset-0 overflow-visible" width={stage.w} height={stage.h} aria-hidden>
+                    <defs>
+                      <linearGradient id={`${baseId}fill`} x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0" stopColor="#0f3a1b" />
+                        <stop offset="0.5" stopColor="#061a0e" />
+                        <stop offset="1" stopColor="#0d3418" />
+                      </linearGradient>
+                      <linearGradient id={`${baseId}edge`} x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0" stopColor="#c6ff9c" />
+                        <stop offset="0.3" stopColor="#8ee65a" stopOpacity="0.85" />
+                        <stop offset="0.6" stopColor="#69c248" stopOpacity="0.55" />
+                        <stop offset="1" stopColor="#c6ff9c" />
+                      </linearGradient>
+                      <pattern id={`${baseId}gr`} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(-38)">
+                        <line x1="0" y1="0" x2="0" y2="4" stroke="#bff5e2" strokeOpacity="0.03" strokeWidth="1" />
+                      </pattern>
+                      <clipPath id={`${baseId}clip`}>
+                        <path d={d} />
+                      </clipPath>
+                      <filter id={`${baseId}blur`} x="-5%" y="-5%" width="110%" height="110%">
+                        <feGaussianBlur stdDeviation="10" />
+                      </filter>
+                      <GlowFilter id={`${baseId}f`} />
+                    </defs>
+                    <motion.g
+                      initial={{ opacity: 0 }}
+                      whileInView={{ opacity: 1 }}
+                      viewport={inView}
+                      transition={{ duration: 0.9, ease: 'easeOut' }}
+                    >
+                      <path d={d} fill={`url(#${baseId}fill)`} />
+                      <path d={d} fill={`url(#${baseId}gr)`} />
+                      {/* glow bleeding inward from the edge */}
+                      <g clipPath={`url(#${baseId}clip)`}>
+                        <path d={d} fill="none" stroke="#8ee65a" strokeOpacity="0.42" strokeWidth="28" filter={`url(#${baseId}blur)`} />
+                      </g>
+                    </motion.g>
+                    <motion.path
+                      d={d}
+                      fill="none"
+                      stroke={`url(#${baseId}edge)`}
+                      strokeWidth="2.5"
+                      filter={`url(#${baseId}f)`}
+                      initial={{ pathLength: 0 }}
+                      whileInView={{ pathLength: 1 }}
+                      viewport={inView}
+                      transition={{ duration: 1.8, ease: 'easeInOut' }}
+                    />
+                    <path className="au-sweep" pathLength={100} d={d} fill="none" stroke="#efffe0" strokeWidth="2.5" strokeLinecap="round" filter={`url(#${baseId}f)`} />
+                  </svg>
+                )
+              })()}
 
             <div className="relative z-10 grid h-full grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] grid-rows-[minmax(0,1fr)] gap-7">
               {left}
