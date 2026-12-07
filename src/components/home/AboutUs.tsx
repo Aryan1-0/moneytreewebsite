@@ -100,7 +100,7 @@ function design(W: number, H: number) {
   const k = Math.min(1, Math.max(0.64, 1 - (770 - H) * 0.0016))
   const glass = { x: 0, y: 73, w: Math.round(W * 0.4565), h: Math.round(H - 128 * k - 6 - 73) }
   const cardX = Math.round(W * 0.4819)
-  const card = { x: cardX, y: 0, w: W - cardX, h: Math.round(H - 134 * k) }
+  const card = { x: cardX, y: 0, w: W - cardX, h: Math.round(H - 140 * k) }
   const step = Math.round(80 * k) // top of the card's lower left part
   const layer = {
     x0: 66, // left edge (the glass reaches past it)
@@ -108,18 +108,19 @@ function design(W: number, H: number) {
     y0: 35, // top edge: runs from behind the tab into the card's step
     yLeft: H - 60 * k, // bottom under the glass
     yNotch: H - 110 * k, // the raised recess above the scroll cue
-    yMid: H - (98 * k - 27), // bottom under Accounting (always clear of the button row)
+    yMid: H - 60 * k, // bottom under Accounting: the same depth as under Logout
     yRight: H - 96 * k, // the short ledge that carries like + save
     a: Math.round(W * 0.29), // recess, left side
     b: Math.round(W * 0.595), // recess, right side
-    m: Math.round(W * 0.802), // where the bottom rises to the ledge
+    m: 0, // where the bottom rises to the ledge (set below, clear of the like button)
   }
   // like / save sit on the ledge's line; Logout and Accounting share one row and one width
   const saveX = layer.x1 - 50 - ROUND / 2
   const likeX = saveX - 94
+  layer.m = Math.round(likeX - 14 - (layer.yMid - layer.yRight))
   const rowY = Math.round(H - 98 * k - SLOT.h / 2)
   const accountingX = layer.b + 36
-  const slotW = Math.round(Math.max(140, Math.min(SLOT.w, likeX - 24 - accountingX, layer.a - 24 - 115)))
+  const slotW = Math.round(Math.max(140, Math.min(SLOT.w, layer.m - 18 - accountingX, layer.a - 24 - 115)))
   return {
     glass,
     card,
@@ -136,34 +137,70 @@ function design(W: number, H: number) {
   }
 }
 
+/**
+ * A closed outline through corner points [x, y, radius], drawn clockwise.
+ * Every edge is a straight line and every corner a true circular arc
+ * tangent to both edges, so slants and joints stay perfectly clean.
+ */
+function roundedPoly(pts: [number, number, number][]) {
+  const f = (n: number) => Math.round(n * 100) / 100
+  const n = pts.length
+  let d = ''
+  for (let i = 0; i < n; i++) {
+    const [px, py, r0] = pts[i]
+    const [ax, ay] = pts[(i - 1 + n) % n]
+    const [bx, by] = pts[(i + 1) % n]
+    const la = Math.hypot(ax - px, ay - py)
+    const lb = Math.hypot(bx - px, by - py)
+    const ux = (ax - px) / la
+    const uy = (ay - py) / la
+    const vx = (bx - px) / lb
+    const vy = (by - py) / lb
+    const ang = Math.acos(Math.max(-1, Math.min(1, ux * vx + uy * vy)))
+    const t = Math.min(r0 / Math.tan(ang / 2), la / 2, lb / 2)
+    const r = t * Math.tan(ang / 2)
+    const sweep = (px - ax) * (by - py) - (py - ay) * (bx - px) > 0 ? 1 : 0
+    d += `${i ? 'L' : 'M'} ${f(px + ux * t)} ${f(py + uy * t)} A ${f(r)} ${f(r)} 0 0 ${sweep} ${f(px + vx * t)} ${f(py + vy * t)} `
+  }
+  return d + 'Z'
+}
+
 /** The underneath layer, drawn clockwise. */
 function layerPath(W: number, H: number) {
   const { x0, x1, y0, yLeft, yNotch, yMid, yRight, a, b, m } = design(W, H).layer
   const rc = 11 // recess corners
-  return (
-    `M ${x0 + 16} ${y0} L ${x1 - 28} ${y0} A 28 28 0 0 1 ${x1} ${y0 + 28} ` +
-    `L ${x1} ${yRight - 10} A 10 10 0 0 1 ${x1 - 10} ${yRight} ` +
-    // a short slant down from the ledge to the bottom under Accounting
-    `L ${m + 26} ${yRight} Q ${m + 22} ${yRight} ${m + 19} ${yRight + 3} L ${m + 3} ${yMid - 3} Q ${m} ${yMid} ${m - 4} ${yMid} ` +
+  return roundedPoly([
+    [x0, y0, 16],
+    [x1, y0, 28],
+    [x1, yRight, 16],
+    // a 45° step from the like / save ledge down to the bottom under Accounting
+    [m + (yMid - yRight), yRight, 10],
+    [m, yMid, 10],
     // the recess above the scroll cue
-    `L ${b + rc} ${yMid} A ${rc} ${rc} 0 0 1 ${b} ${yMid - rc} L ${b} ${yNotch + rc} A ${rc} ${rc} 0 0 0 ${b - rc} ${yNotch} ` +
-    `L ${a + rc} ${yNotch} A ${rc} ${rc} 0 0 0 ${a} ${yNotch + rc} L ${a} ${yLeft - rc} A ${rc} ${rc} 0 0 1 ${a - rc} ${yLeft} ` +
-    `L ${x0 + 22} ${yLeft} A 22 22 0 0 1 ${x0} ${yLeft - 22} L ${x0} ${y0 + 16} A 16 16 0 0 1 ${x0 + 16} ${y0} Z`
-  )
+    [b, yMid, rc],
+    [b, yNotch, rc],
+    [a, yNotch, rc],
+    [a, yLeft, rc],
+    [x0, yLeft, 22],
+  ])
 }
 
-/** The right card: left part lower, a 90 × 80 slant up to the raised right part; stepped bottom-right. */
+/** The right card: left part lower, a 45° slant up to the raised right part; a 45° step at the bottom-right. */
 function stepCardPath(w: number, h: number, s: number) {
   // s: top of the left part (the raised right part starts at 0)
   const sx = Math.round(w * 0.44) // where the top slants up
   const hr = h - 45 // bottom of the raised right part
   const bx = w - 166 // where the bottom slants down
-  return (
-    `M 24 ${s} L ${sx - 8} ${s} Q ${sx} ${s} ${sx + 6} ${s - 6} L ${sx + 84} 6 Q ${sx + 90} 0 ${sx + 98} 0 ` +
-    `L ${w - 28} 0 A 28 28 0 0 1 ${w} 28 L ${w} ${hr - 14} A 14 14 0 0 1 ${w - 14} ${hr} ` +
-    `L ${bx + 6} ${hr} Q ${bx} ${hr} ${bx - 5} ${hr + 3} L ${bx - 78} ${h - 3} Q ${bx - 83} ${h} ${bx - 89} ${h} ` +
-    `L 24 ${h} A 24 24 0 0 1 0 ${h - 24} L 0 ${s + 24} A 24 24 0 0 1 24 ${s} Z`
-  )
+  return roundedPoly([
+    [0, s, 24],
+    [sx, s, 12],
+    [sx + s, 0, 12],
+    [w, 0, 28],
+    [w, hr, 14],
+    [bx, hr, 10],
+    [bx - (h - hr), h, 10],
+    [0, h, 24],
+  ])
 }
 
 // ── content ───────────────────────────────────────────────────────────
