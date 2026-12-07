@@ -1,0 +1,103 @@
+/* ─────────────────────────────────────────────────────────────
+   About Us — neon-edged plates on a notched base layer.
+   Shapes are SVG paths sized to their box (see AboutUs.tsx);
+   this file holds the type treatments and the motion.
+   ───────────────────────────────────────────────────────────── */
+
+/* Light travelling along a neon edge (paths use pathLength="100"). */
+.au-sweep {
+  stroke-dasharray: 9 91;
+  animation: au-sweep 7s linear infinite;
+}
+.au-sweep.slow { animation-duration: 11s; }
+.au-sweep.rev { animation-direction: reverse; }
+@keyframes au-sweep {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+
+/* Headline: brushed-silver words and slowly shimmering green ones. */
+.au-silver {
+  background: linear-gradient(180deg, #ffffff 15%, #dfe8e1 55%, #9db1a4 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.au-green {
+  background: linear-gradient(100deg, #69c248 0%, #b8ff86 35%, #8ee65a 55%, #69c248 100%);
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: au-shimmer 7s ease-in-out infinite alternate;
+}
+@keyframes au-shimmer {
+  from { background-position: 0% 50%; }
+  to { background-position: 100% 50%; }
+}
+
+/* Tree photo: a slow push-in. */
+.au-kenburns { animation: au-kb 24s ease-in-out infinite alternate; transform-origin: 72% 60%; }
+@keyframes au-kb {
+  from { transform: scale(1.03); }
+  to { transform: scale(1.12); }
+}
+
+/* Leaves drifting across the photo. */
+.au-leaf {
+  animation: au-drift var(--d, 12s) ease-in-out var(--delay, 0s) infinite;
+  opacity: 0;
+}
+@keyframes au-drift {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 0; }
+  15% { opacity: 0.85; }
+  85% { opacity: 0.85; }
+  100% { transform: translate(var(--tx, -120px), var(--ty, 90px)) rotate(var(--rot, 220deg)); opacity: 0; }
+}
+
+/* Tab: the leaf sways, the pill breathes. */
+.au-sway { animation: au-sway 4.5s ease-in-out infinite; transform-origin: 50% 90%; }
+@keyframes au-sway {
+  0%, 100% { transform: rotate(-7deg); }
+  50% { transform: rotate(7deg); }
+}
+.au-breathe { animation: au-breathe 4s ease-in-out infinite; }
+@keyframes au-breathe {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(142, 230, 90, 0.55), 0 0 18px -4px rgba(142, 230, 90, 0.55); }
+  50% { box-shadow: 0 0 0 1px rgba(184, 255, 134, 0.9), 0 0 30px -2px rgba(142, 230, 90, 0.8); }
+}
+
+/* Scroll cue: the wheel rolls, the arrow nods. */
+.au-wheel { animation: au-wheel 1.9s ease-in-out infinite; }
+@keyframes au-wheel {
+  0% { transform: translateY(0); opacity: 1; }
+  70% { transform: translateY(7px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 0; }
+}
+.au-nod { animation: au-nod 1.9s ease-in-out infinite; }
+@keyframes au-nod {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(4px); }
+}
+
+/* Button: a sheen passes on hover. */
+.au-shine { position: relative; overflow: hidden; isolation: isolate; }
+.au-shine::after {
+  content: '';
+  position: absolute;
+  inset: -2px auto -2px -60%;
+  width: 45%;
+  background: linear-gradient(100deg, transparent, rgba(184, 255, 134, 0.35), transparent);
+  transform: skewX(-20deg);
+  transition: left 0.7s ease;
+  z-index: -1;
+}
+.au-shine:hover::after { left: 120%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .au-sweep, .au-green, .au-kenburns, .au-leaf, .au-sway, .au-breathe, .au-wheel, .au-nod {
+    animation: none !important;
+  }
+  .au-leaf { opacity: 0 !important; }
+  .au-shine::after { display: none; }
+}

@@ -1,14 +1,701 @@
-/**
- * About Us section of the home page — intentionally empty, ready to be
- * redesigned.
+import { useEffect, useId, useState } from 'react'
+import type { CSSProperties, MouseEvent, ReactNode } from 'react'
+import { motion, useReducedMotion } from 'framer-motion'
+import { Leaf, ShieldCheck, Globe2, Heart, ArrowRight, ArrowDown, Plus, Bookmark } from 'lucide-react'
+import './AboutUs.css'
+
+/*
+ * About Us — two neon-edged plates sitting on a notched base layer.
  *
- * The previous version (the 3D page-turning "Green World Story" book) is
- * switched off in src/pages/Home.tsx but its code is kept as it was:
- *   src/components/home/StoryBook.tsx  (the section)
- *   src/components/book/               (book, pages, page-flip sound)
- * To bring it back, uncomment <StoryBook /> and its import in Home.tsx.
- * A standalone copy also lives in the separate `greenworld-book` project.
+ * Every frame is an SVG path computed from its box's real size, so edges,
+ * chamfers and the notches that hold the controls (the "+" button, the
+ * "About us" tab, Logout, Scroll Down, Accounting, like and save) stay
+ * crisp at any width. (The previous About Us, the 3D story book, is kept
+ * in StoryBook.tsx and switched off in Home.tsx.)
  */
+
+// ── geometry (px, in the stage's coordinates) ─────────────────────────
+const PLUS = 48 // "+" button, top-left corner
+const TAB = { x: 128, w: 236, h: 56 } // "About us" tab
+const PILL = { w: 236, h: 56 } // scroll cue, bottom centre
+const SLOT = { w: 184, h: 44 } // Logout / Accounting tabs on the bottom edge
+const ROUND = 48 // like / save buttons, bottom-right corner
+const CARD_TOP = 36 // cards start this far below the stage top
+const CARD_BOTTOM = 84 // and end this far above its bottom
+const GAP = 12 // air between a notch and what sits in it
+const BEZEL = 12 // metal rim of the left plate
+const STEP = 24 // the right card's raised top-right edge
+
+type Size = { w: number; h: number }
+/** Measures an element; a callback ref, so it also works for elements that mount later. */
+function useSize<T extends HTMLElement>() {
+  const [el, setEl] = useState<T | null>(null)
+  const [size, setSize] = useState<Size>({ w: 0, h: 0 })
+  useEffect(() => {
+    if (!el) return
+    // the full box, padding included (the stage's padding holds the docked controls)
+    const ro = new ResizeObserver(() => setSize({ w: el.offsetWidth, h: el.offsetHeight }))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [el])
+  return [setEl, size] as const
+}
+
+const useWide = () => {
+  const [wide, setWide] = useState(false)
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)')
+    const on = () => setWide(mq.matches)
+    on()
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return wide
+}
+
+/** SVG ids must not contain the colons React's useId produces. */
+const useSvgId = () => useId().replace(/:/g, '')
+
+// ── path pieces (all shapes are drawn clockwise) ──────────────────────
+type Notch = { a: number; b: number; depth: number; r: number }
+type Cut = { x: number; y: number; r1: number; r2: number } // corner cut out to point (x, y)
+
+/** A notch cut DOWN into a top edge at height y, travelling left→right. */
+const topNotch = (y: number, n: Notch) =>
+  `L ${n.a - n.r} ${y} A ${n.r} ${n.r} 0 0 1 ${n.a} ${y + n.r} ` +
+  `L ${n.a} ${y + n.depth - n.r} A ${n.r} ${n.r} 0 0 0 ${n.a + n.r} ${y + n.depth} ` +
+  `L ${n.b - n.r} ${y + n.depth} A ${n.r} ${n.r} 0 0 0 ${n.b} ${y + n.depth - n.r} ` +
+  `L ${n.b} ${y + n.r} A ${n.r} ${n.r} 0 0 1 ${n.b + n.r} ${y} `
+
+/** A notch cut UP into a bottom edge at height y, travelling right→left. */
+const bottomNotch = (y: number, n: Notch) =>
+  `L ${n.b + n.r} ${y} A ${n.r} ${n.r} 0 0 1 ${n.b} ${y - n.r} ` +
+  `L ${n.b} ${y - n.depth + n.r} A ${n.r} ${n.r} 0 0 0 ${n.b - n.r} ${y - n.depth} ` +
+  `L ${n.a + n.r} ${y - n.depth} A ${n.r} ${n.r} 0 0 0 ${n.a} ${y - n.depth + n.r} ` +
+  `L ${n.a} ${y - n.r} A ${n.r} ${n.r} 0 0 1 ${n.a - n.r} ${y} `
+
+/** Closes a shape whose top-left corner is cut out to (c.x, c.y): left edge up, round the cut. */
+const topLeftCut = (x: number, y: number, c: Cut) =>
+  `L ${x} ${c.y + c.r1} A ${c.r1} ${c.r1} 0 0 1 ${x + c.r1} ${c.y} ` +
+  `L ${c.x - c.r2} ${c.y} A ${c.r2} ${c.r2} 0 0 0 ${c.x} ${c.y - c.r2} ` +
+  `L ${c.x} ${y + c.r1} A ${c.r1} ${c.r1} 0 0 1 ${c.x + c.r1} ${y} Z`
+
+/** Left plate: rounded left corners, chamfered right corners, optional corner cut and tab notch. */
+function platePath(x: number, y: number, w: number, h: number, r: number, c: number, notch?: Notch, cut?: Cut) {
+  const start = cut ? `M ${cut.x + cut.r1} ${y} ` : `M ${x + r} ${y} `
+  const body =
+    (notch ? topNotch(y, notch) : '') +
+    `L ${x + w - c} ${y} L ${x + w} ${y + c} L ${x + w} ${y + h - c} L ${x + w - c} ${y + h} ` +
+    `L ${x + r} ${y + h} A ${r} ${r} 0 0 1 ${x} ${y + h - r} `
+  const close = cut ? topLeftCut(x, y, cut) : `L ${x} ${y + r} A ${r} ${r} 0 0 1 ${x + r} ${y} Z`
+  return start + body + close
+}
+
+/** Right card: rounded corners, a raised top-right edge and a bottom-right cut for the round buttons. */
+function cardPath(w: number, h: number, r: number, stepAt: number, cw: number, ch: number) {
+  const s = STEP
+  const r1 = 12
+  const r2 = 14
+  return (
+    `M ${r} ${s} L ${stepAt - 14} ${s} Q ${stepAt - 4} ${s} ${stepAt + 4} ${s - 8} ` +
+    `L ${stepAt + s - 4} 4 Q ${stepAt + s + 4} 0 ${stepAt + s + 14} 0 ` +
+    `L ${w - r} 0 A ${r} ${r} 0 0 1 ${w} ${r} ` +
+    `L ${w} ${h - ch - r1} A ${r1} ${r1} 0 0 1 ${w - r1} ${h - ch} ` +
+    `L ${w - cw + r2} ${h - ch} A ${r2} ${r2} 0 0 0 ${w - cw} ${h - ch + r2} ` +
+    `L ${w - cw} ${h - r1} A ${r1} ${r1} 0 0 1 ${w - cw - r1} ${h} ` +
+    `L ${r} ${h} A ${r} ${r} 0 0 1 0 ${h - r} L 0 ${s + r} A ${r} ${r} 0 0 1 ${r} ${s} Z`
+  )
+}
+
+/** Where the bottom-edge controls sit, by stage width (never closer than `apart` to the scroll cue). */
+const bottomSlots = (W: number) => {
+  const apart = PILL.w / 2 + SLOT.w / 2 + GAP * 2 + 40
+  return [
+    { key: 'logout', cx: Math.round(Math.min(W * 0.2, W / 2 - apart)), w: SLOT.w, h: SLOT.h },
+    { key: 'scroll', cx: Math.round(W / 2), w: PILL.w, h: PILL.h },
+    { key: 'accounting', cx: Math.round(Math.max(W * 0.72, W / 2 + apart)), w: SLOT.w, h: SLOT.h },
+  ]
+}
+
+/** Base layer: top edge runs through the tab's centre, bottom edge through the bottom controls. */
+function basePath(W: number, H: number) {
+  const x0 = -22
+  const x1 = W + 22
+  const y0 = TAB.h / 2
+  const y1 = H - PILL.h / 2
+  const r = 28
+  const top: Notch = { a: TAB.x - GAP, b: TAB.x + TAB.w + GAP, depth: TAB.h / 2 + GAP, r: 14 }
+  const bottoms = bottomSlots(W)
+    .slice()
+    .reverse() // the bottom edge is drawn right→left
+    .map((s) => bottomNotch(y1, { a: s.cx - s.w / 2 - GAP, b: s.cx + s.w / 2 + GAP, depth: s.h / 2 + GAP, r: 12 }))
+    .join('')
+  const cut: Cut = { x: PLUS + GAP, y: PLUS + GAP, r1: 12, r2: 14 }
+  return (
+    `M ${cut.x + cut.r1} ${y0} ` +
+    topNotch(y0, top) +
+    `L ${x1 - r} ${y0} A ${r} ${r} 0 0 1 ${x1} ${y0 + r} L ${x1} ${y1 - r} A ${r} ${r} 0 0 1 ${x1 - r} ${y1} ` +
+    bottoms +
+    `L ${x0 + r} ${y1} A ${r} ${r} 0 0 1 ${x0} ${y1 - r} ` +
+    topLeftCut(x0, y0, cut)
+  )
+}
+
+// ── content ───────────────────────────────────────────────────────────
+const FEATURES = [
+  { icon: Leaf, label: 'Healthy Food' },
+  { icon: ShieldCheck, label: 'Transparent Source' },
+  { icon: Globe2, label: 'Green Environment' },
+  { icon: Heart, label: 'Better Future' },
+]
+
+const LEAVES = [
+  { left: '78%', top: '16%', d: '13s', delay: '0s', tx: '-140px', ty: '120px', rot: '260deg', s: 14 },
+  { left: '92%', top: '34%', d: '16s', delay: '3s', tx: '-200px', ty: '150px', rot: '-200deg', s: 11 },
+  { left: '66%', top: '8%', d: '14s', delay: '6s', tx: '-110px', ty: '180px', rot: '180deg', s: 12 },
+  { left: '86%', top: '54%', d: '18s', delay: '9s', tx: '-170px', ty: '90px', rot: '240deg', s: 10 },
+]
+
+const ease = [0.21, 0.47, 0.32, 0.98] as const
+const inView = { once: true, margin: '-80px' } as const
+
+const scrollToNext = (e: MouseEvent) => {
+  e.preventDefault()
+  document.getElementById('explore')?.scrollIntoView({ behavior: 'smooth' })
+}
+
+/** A toggle remembered in this browser (like / save). */
+function useRemembered(key: string) {
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    try {
+      setOn(localStorage.getItem(key) === '1')
+    } catch {
+      /* storage unavailable */
+    }
+  }, [key])
+  const toggle = () =>
+    setOn((v) => {
+      try {
+        localStorage.setItem(key, v ? '0' : '1')
+      } catch {
+        /* storage unavailable */
+      }
+      return !v
+    })
+  return [on, toggle] as const
+}
+
+// ── controls ──────────────────────────────────────────────────────────
+const ring =
+  'shadow-[0_0_0_1.5px_rgba(142,230,90,0.65),0_0_18px_-6px_rgba(142,230,90,0.7)] hover:shadow-[0_0_0_1.5px_rgba(184,255,134,1),0_0_26px_-4px_rgba(142,230,90,0.9)]'
+
+function AboutTab({ className = '' }: { className?: string }) {
+  return (
+    <div
+      className={`au-breathe flex items-center gap-4 rounded-full bg-gradient-to-b from-[#0d2a17] to-[#06160d] pl-2 pr-8 ${className}`}
+      style={{ width: TAB.w, height: TAB.h }}
+    >
+      <span className="grid h-10 w-10 place-items-center rounded-full bg-moss-400/15 ring-1 ring-moss-400/50">
+        <Leaf className="au-sway h-5 w-5 text-moss-300" />
+      </span>
+      <span className="text-sm font-semibold uppercase tracking-[0.42em] text-moss-200">About us</span>
+    </div>
+  )
+}
+
+/** Round icon button (the "+", like and save). */
+function RoundButton({
+  label,
+  pressed,
+  onClick,
+  children,
+}: {
+  label: string
+  pressed?: boolean
+  onClick?: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={`grid place-items-center rounded-full bg-gradient-to-b from-[#123a20] to-[#06160d] text-moss-200 transition-[box-shadow,color,transform] duration-300 hover:text-white active:scale-95 ${ring}`}
+      style={{ width: ROUND, height: ROUND }}
+    >
+      {children}
+    </button>
+  )
+}
+
+/**
+ * Logout / Accounting tabs on the bottom edge.
+ * Placeholders for now — wire their onClick when the features exist.
+ */
+function SlotButton({ label }: { label: string }) {
+  return (
+    <button
+      type="button"
+      className={`rounded-xl bg-gradient-to-b from-[#123a20] to-[#06160d] text-[13px] font-semibold uppercase tracking-[0.28em] text-moss-200 transition-[box-shadow,color] duration-300 hover:text-white ${ring}`}
+      style={{ width: SLOT.w, height: SLOT.h }}
+    >
+      {label}
+    </button>
+  )
+}
+
+function ScrollCue() {
+  return (
+    <a
+      href="#explore"
+      onClick={scrollToNext}
+      className={`flex items-center gap-3 rounded-full bg-gradient-to-b from-[#0d2a17] to-[#06160d] pl-1.5 pr-6 transition-shadow ${ring}`}
+      style={{ width: PILL.w, height: PILL.h }}
+    >
+      <span className="grid h-11 w-11 place-items-center rounded-full bg-moss-400/10 ring-1 ring-moss-400/50">
+        <svg width="18" height="26" viewBox="0 0 18 26" aria-hidden>
+          <rect x="1.5" y="1.5" width="15" height="23" rx="7.5" fill="none" stroke="#e6f2df" strokeWidth="2" />
+          <rect className="au-wheel" x="8" y="6" width="2" height="5" rx="1" fill="#b8ff86" />
+        </svg>
+      </span>
+      <span className="text-sm font-medium text-slate-200">Scroll Down</span>
+      <ArrowDown className="au-nod ml-auto h-4 w-4 text-moss-300" />
+    </a>
+  )
+}
+
+function LikeSave() {
+  const [liked, toggleLike] = useRemembered('gw-about-liked')
+  const [saved, toggleSave] = useRemembered('gw-about-saved')
+  return (
+    <div className="flex gap-2.5">
+      <RoundButton label="Like" pressed={liked} onClick={toggleLike}>
+        <Heart className={`h-5 w-5 transition-colors ${liked ? 'fill-moss-400 text-moss-300' : ''}`} />
+      </RoundButton>
+      <RoundButton label="Save" pressed={saved} onClick={toggleSave}>
+        <Bookmark className={`h-5 w-5 transition-colors ${saved ? 'fill-moss-400 text-moss-300' : ''}`} />
+      </RoundButton>
+    </div>
+  )
+}
+
+// ── plates ────────────────────────────────────────────────────────────
+function GlowFilter({ id, blur = 5 }: { id: string; blur?: number }) {
+  return (
+    <filter id={id} x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation={blur} result="bl" />
+      <feMerge>
+        <feMergeNode in="bl" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  )
+}
+
+/** The metal plate: brushed bezel with machined corner details around dark glass. */
+function LeftPlate({ docked, children }: { docked: boolean; children: ReactNode }) {
+  const [ref, { w, h }] = useSize<HTMLDivElement>()
+  const id = useSvgId()
+  const r = 26
+  const c = 40
+  // docked (wide screens): the "+" and the tab overlap the plate's top edge, so cut room for them
+  const notch: Notch | undefined = docked
+    ? { a: TAB.x - GAP, b: TAB.x + TAB.w + GAP, depth: TAB.h + GAP - CARD_TOP, r: 12 }
+    : undefined
+  const cut: Cut | undefined = docked ? { x: PLUS + GAP, y: PLUS + GAP - CARD_TOP, r1: 10, r2: 12 } : undefined
+  const ci = c - BEZEL * 0.42 // chamfer of the inner glass
+  const outer = w ? platePath(0, 0, w, h, r, c, notch, cut) : ''
+  const inner = w
+    ? platePath(
+        BEZEL,
+        BEZEL,
+        w - BEZEL * 2,
+        h - BEZEL * 2,
+        r - 8,
+        ci,
+        notch && { a: notch.a - BEZEL, b: notch.b + BEZEL, depth: notch.depth, r: notch.r + 4 },
+        cut && { x: cut.x + BEZEL, y: cut.y + BEZEL, r1: 8, r2: 14 },
+      )
+    : ''
+  const rim = `${outer} ${inner}`
+
+  return (
+    <div ref={ref} className="relative h-full">
+      {w > 0 && (
+        <svg className="pointer-events-none absolute inset-0 overflow-visible" width={w} height={h} aria-hidden>
+          <defs>
+            <linearGradient id={`${id}m`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#6f9378" />
+              <stop offset="0.18" stopColor="#24432e" />
+              <stop offset="0.45" stopColor="#0f2217" />
+              <stop offset="0.7" stopColor="#3b5c45" />
+              <stop offset="1" stopColor="#14281b" />
+            </linearGradient>
+            <pattern id={`${id}b`} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+              <line x1="0" y1="0" x2="0" y2="5" stroke="#ffffff" strokeOpacity="0.07" strokeWidth="1" />
+            </pattern>
+            <filter id={`${id}n`} x="0" y="0" width="100%" height="100%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="4" />
+              <feColorMatrix type="saturate" values="0" />
+              <feComponentTransfer>
+                <feFuncA type="table" tableValues="0 0.18" />
+              </feComponentTransfer>
+              <feComposite in2="SourceGraphic" operator="in" />
+            </filter>
+            <linearGradient id={`${id}g`} x1="0" y1="0" x2="1" y2="0.6">
+              <stop offset="0" stopColor="#0d2817" />
+              <stop offset="1" stopColor="#051209" />
+            </linearGradient>
+            <linearGradient id={`${id}e`} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stopColor="#b8ff86" />
+              <stop offset="0.45" stopColor="#8ee65a" stopOpacity="0.75" />
+              <stop offset="1" stopColor="#2d7a3f" stopOpacity="0.55" />
+            </linearGradient>
+            <GlowFilter id={`${id}f`} />
+          </defs>
+
+          {/* metal rim: gradient, brushed grain and fine noise, between the outer and inner edge */}
+          <path d={rim} fillRule="evenodd" fill={`url(#${id}m)`} />
+          <path d={rim} fillRule="evenodd" fill={`url(#${id}b)`} />
+          <path d={rim} fillRule="evenodd" fill="#9fbfa7" filter={`url(#${id}n)`} />
+          {/* dark glass */}
+          <path d={inner} fill={`url(#${id}g)`} />
+          <path d={inner} fill="none" stroke="#b8ff86" strokeOpacity="0.16" strokeWidth="1" />
+
+          {/* machined details at the chamfers */}
+          <g fill="none" stroke="#b8ff86" strokeOpacity="0.28" strokeWidth="1.25" strokeLinecap="round">
+            <path d={`M ${w - 170} ${BEZEL + 12} L ${w - c - 8} ${BEZEL + 12} L ${w - BEZEL - 12} ${c + 8} L ${w - BEZEL - 12} ${c + 70}`} />
+            <path d={`M ${w - BEZEL - 12} ${h - c - 70} L ${w - BEZEL - 12} ${h - c - 8} L ${w - c - 8} ${h - BEZEL - 12} L ${w - 170} ${h - BEZEL - 12}`} />
+          </g>
+          <g stroke="#8ee65a" strokeWidth="3" strokeLinecap="round" opacity="0.7">
+            <path d={`M ${w - c - 2} ${BEZEL + 14} L ${w - BEZEL - 14} ${c + 2}`} />
+            <path d={`M ${w - BEZEL - 14} ${h - c - 2} L ${w - c - 2} ${h - BEZEL - 14}`} />
+          </g>
+          {/* grooves cut into the rim */}
+          <g stroke="#05110a" strokeWidth="2" opacity="0.8">
+            {[0.32, 0.36, 0.4].map((p) => (
+              <path key={p} d={`M 2 ${h * p} L ${BEZEL - 2} ${h * p}`} />
+            ))}
+            {[0.6, 0.64].map((p) => (
+              <path key={p} d={`M ${w - BEZEL + 2} ${h * p} L ${w - 2} ${h * p}`} />
+            ))}
+          </g>
+
+          {/* neon edge + a light that travels along it */}
+          <path d={outer} fill="none" stroke={`url(#${id}e)`} strokeWidth="2" filter={`url(#${id}f)`} />
+          <path className="au-sweep" pathLength={100} d={outer} fill="none" stroke="#e8ffd6" strokeWidth="2.5" strokeLinecap="round" filter={`url(#${id}f)`} />
+        </svg>
+      )}
+      <div className="relative flex h-full flex-col">{children}</div>
+    </div>
+  )
+}
+
+/** The right card: neon frame, raised top-right edge, the tree photo clipped to its shape. */
+function RightCard({ children }: { children: ReactNode }) {
+  const [ref, { w, h }] = useSize<HTMLDivElement>()
+  const id = useSvgId()
+  const cw = ROUND * 2 + 10 + GAP // room for like + save
+  const ch = ROUND + GAP
+  const d = w ? cardPath(w, h, 28, Math.round(w * 0.6), cw, ch) : ''
+  const [tilt, setTilt] = useState({ x: 0, y: 0 })
+  const reduce = useReducedMotion()
+
+  return (
+    <div
+      ref={ref}
+      className="relative h-full"
+      onMouseMove={(e) => {
+        if (reduce) return
+        const b = e.currentTarget.getBoundingClientRect()
+        setTilt({ x: (e.clientX - b.left) / b.width - 0.5, y: (e.clientY - b.top) / b.height - 0.5 })
+      }}
+      onMouseLeave={() => setTilt({ x: 0, y: 0 })}
+    >
+      {w > 0 && (
+        <>
+          {/* photo, clipped to the card's outline */}
+          <div className="absolute inset-0 overflow-hidden" style={{ clipPath: `path('${d}')` }} aria-hidden>
+            <div
+              className="absolute -inset-4 transition-transform duration-700 ease-out"
+              style={{ transform: `translate(${tilt.x * -14}px, ${tilt.y * -10}px)` }}
+            >
+              <img
+                src="/about/tree-hill.webp"
+                alt=""
+                className="au-kenburns h-full w-full object-cover"
+                style={{ objectPosition: '72% 55%' }}
+                draggable={false}
+              />
+            </div>
+            {/* the text side melts into dark glass (beside the text on wide screens, behind it on phones) */}
+            <div className="absolute inset-0 hidden bg-gradient-to-r from-[#04130c] from-[30%] via-[#04130c]/80 via-[52%] to-transparent to-[78%] lg:block" />
+            <div className="absolute inset-x-0 bottom-0 hidden h-1/4 bg-gradient-to-t from-[#04130c]/70 to-transparent lg:block" />
+            <div className="absolute inset-0 bg-gradient-to-b from-[#04130c]/95 via-[#04130c]/85 via-[62%] to-[#04130c]/25 lg:hidden" />
+            {LEAVES.map((l, i) => (
+              <svg
+                key={i}
+                className="au-leaf absolute"
+                width={l.s}
+                height={l.s}
+                viewBox="0 0 20 20"
+                style={{
+                  left: l.left,
+                  top: l.top,
+                  ['--d' as string]: l.d,
+                  ['--delay' as string]: l.delay,
+                  ['--tx' as string]: l.tx,
+                  ['--ty' as string]: l.ty,
+                  ['--rot' as string]: l.rot,
+                }}
+              >
+                <path d="M3 17 C3 8 9 3 17 3 C17 11 12 17 3 17Z" fill="#8ee65a" />
+                <path d="M4 16 L15 5" stroke="#2d7a3f" strokeWidth="1" />
+              </svg>
+            ))}
+          </div>
+          <svg className="pointer-events-none absolute inset-0 overflow-visible" width={w} height={h} aria-hidden>
+            <defs>
+              <linearGradient id={`${id}e`} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stopColor="#8ee65a" stopOpacity="0.85" />
+                <stop offset="0.5" stopColor="#69c248" stopOpacity="0.55" />
+                <stop offset="1" stopColor="#b8ff86" />
+              </linearGradient>
+              <GlowFilter id={`${id}f`} />
+            </defs>
+            <path d={d} fill="none" stroke={`url(#${id}e)`} strokeWidth="2" filter={`url(#${id}f)`} />
+            <path className="au-sweep slow rev" pathLength={100} d={d} fill="none" stroke="#e8ffd6" strokeWidth="2.5" strokeLinecap="round" filter={`url(#${id}f)`} />
+          </svg>
+        </>
+      )}
+      <div className="relative h-full">{children}</div>
+      {/* like + save sit in the card's bottom-right cut */}
+      <div className="absolute bottom-0 right-0 z-10">
+        <LikeSave />
+      </div>
+    </div>
+  )
+}
+
+// ── section ───────────────────────────────────────────────────────────
 export default function AboutUs() {
-  return <section id="about" aria-label="About us" />
+  const wide = useWide()
+  const [stageRef, stage] = useSize<HTMLDivElement>()
+  const baseId = useSvgId()
+
+  const leftContent = (
+    <div className={`flex h-full flex-col px-8 pb-10 sm:px-11 ${wide ? 'pt-[76px]' : 'pt-12'}`}>
+      <div className="flex flex-1 flex-col justify-center">
+        <motion.h2
+          className="text-[clamp(34px,3.1vw,50px)] font-extrabold leading-[1.06] tracking-tight"
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={inView}
+          transition={{ duration: 0.7, delay: 0.35, ease }}
+        >
+          <span className="au-silver">Grow a </span>
+          <span className="au-green">Healthier</span>
+          <br />
+          <span className="au-green">Greener </span>
+          <span className="au-silver">Tomorrow</span>
+        </motion.h2>
+
+        <div className="my-7 flex items-center gap-4" aria-hidden>
+          <span className="h-px flex-1 bg-gradient-to-r from-transparent via-moss-400/70 to-moss-400/80" />
+          <Leaf className="h-5 w-5 text-moss-400" />
+          <span className="h-px flex-1 bg-gradient-to-l from-transparent via-moss-400/70 to-moss-400/80" />
+        </div>
+
+        <motion.p
+          className="max-w-xl text-[17px] leading-relaxed text-slate-300 sm:text-lg"
+          initial={{ opacity: 0, y: 16 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={inView}
+          transition={{ duration: 0.7, delay: 0.5, ease }}
+        >
+          Green World is a next-generation ecosystem that combines technology, sustainable agriculture and
+          community participation to build a healthier, greener and more transparent food future.
+        </motion.p>
+      </div>
+
+      <div className="pt-10">
+        <div className="mx-auto flex w-fit items-center gap-4 rounded-full border border-moss-400/50 bg-[#06160d]/80 py-3 pl-3 pr-7 shadow-[0_0_24px_-8px_rgba(142,230,90,0.6)]">
+          <span className="grid h-9 w-9 place-items-center rounded-full bg-moss-400/15">
+            <Leaf className="h-[18px] w-[18px] text-moss-300" />
+          </span>
+          <span className="text-[13px] font-semibold uppercase tracking-[0.3em] text-moss-300 sm:text-sm">
+            Plant <span className="mx-1.5 text-moss-500">•</span> Grow <span className="mx-1.5 text-moss-500">•</span> Thrive
+          </span>
+        </div>
+      </div>
+    </div>
+  )
+
+  const rightContent = (
+    <div className="flex h-full flex-col px-7 pb-[84px] pt-[58px] sm:px-10 lg:w-[60%] lg:pb-9 lg:pr-0">
+      <div className="flex items-center gap-4">
+        <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-[#06160d] shadow-[0_0_0_1.5px_rgba(142,230,90,0.75),0_0_20px_-4px_rgba(142,230,90,0.7)]">
+          <Leaf className="h-6 w-6 text-moss-300" />
+        </span>
+        <h3 className="whitespace-nowrap text-[clamp(24px,2vw,30px)] font-bold tracking-tight text-white">
+          About <span className="text-gradient">Green World</span>
+        </h3>
+      </div>
+      <span className="mt-5 h-px w-full bg-gradient-to-r from-moss-400/80 via-moss-400/30 to-transparent" aria-hidden />
+
+      <div className="mt-6 space-y-4 text-[15.5px] leading-relaxed text-slate-300">
+        <p>We are on a mission to fight food adulteration, reduce industrial pollution and restore nature.</p>
+        <p>
+          Through our Web3-powered platform, we enable people to grow virtual and real trees, support organic
+          farming, and enjoy transparent, safe and healthy food, for a better tomorrow.
+        </p>
+      </div>
+
+      <ul className="relative mt-7 space-y-3">
+        {/* the rail joining the badges */}
+        <span className="absolute bottom-5 left-[21px] top-5 w-px bg-gradient-to-b from-moss-400/60 via-moss-400/30 to-moss-400/60" aria-hidden />
+        {FEATURES.map((f, i) => (
+          <motion.li
+            key={f.label}
+            className="group relative flex items-center gap-3"
+            initial={{ opacity: 0, x: -14 }}
+            whileInView={{ opacity: 1, x: 0 }}
+            viewport={{ once: true, margin: '-60px' }}
+            transition={{ duration: 0.5, delay: 0.55 + i * 0.1, ease }}
+          >
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#06160d] shadow-[0_0_0_1.5px_rgba(142,230,90,0.7)] transition-shadow duration-300 group-hover:shadow-[0_0_0_1.5px_rgba(184,255,134,1),0_0_18px_-2px_rgba(142,230,90,0.8)]">
+              <f.icon className="h-5 w-5 text-moss-300" />
+            </span>
+            <span className="h-px w-4 bg-moss-400/50" aria-hidden />
+            <span className="text-[16px] font-medium text-slate-100">{f.label}</span>
+          </motion.li>
+        ))}
+      </ul>
+
+      <div className="mt-auto pt-8">
+        <a
+          href="#explore"
+          onClick={scrollToNext}
+          className="au-shine group inline-flex items-center gap-6 rounded-full border border-moss-400/80 bg-gradient-to-b from-[#123a20] to-[#07190e] py-2 pl-7 pr-2 text-lg font-semibold text-moss-200 shadow-[0_0_26px_-8px_rgba(142,230,90,0.8)] transition-colors hover:border-moss-300 hover:text-white"
+        >
+          Our Mission
+          <span className="grid h-10 w-10 place-items-center rounded-full bg-black/40 ring-1 ring-moss-400/60">
+            <ArrowRight className="h-[18px] w-[18px] transition-transform duration-300 group-hover:translate-x-0.5" />
+          </span>
+        </a>
+      </div>
+    </div>
+  )
+
+  const left = (
+    <motion.div
+      className="h-full"
+      initial={{ opacity: 0, x: -40 }}
+      whileInView={{ opacity: 1, x: 0 }}
+      viewport={inView}
+      transition={{ duration: 0.8, ease }}
+    >
+      <LeftPlate docked={wide}>{leftContent}</LeftPlate>
+    </motion.div>
+  )
+  const right = (
+    <motion.div
+      className="h-full"
+      initial={{ opacity: 0, x: 40 }}
+      whileInView={{ opacity: 1, x: 0 }}
+      viewport={inView}
+      transition={{ duration: 0.8, delay: 0.12, ease }}
+    >
+      <RightCard>{rightContent}</RightCard>
+    </motion.div>
+  )
+
+  /** Fades a docked control in; positioning lives on a plain wrapper so the animation can't move it. */
+  const dock = (style: CSSProperties, delay: number, from: number, node: ReactNode, key?: string) => (
+    <div key={key} className="absolute z-20" style={style}>
+      <motion.div
+        initial={{ opacity: 0, y: from }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true }}
+        transition={{ duration: 0.6, delay, ease }}
+      >
+        {node}
+      </motion.div>
+    </div>
+  )
+
+  return (
+    <section id="about" aria-label="About us" className="relative py-20">
+      <div className="container-page">
+        {wide ? (
+          <div ref={stageRef} className="relative" style={{ paddingTop: CARD_TOP, paddingBottom: CARD_BOTTOM }}>
+            {/* base layer: notched plate whose edges run through the docked controls */}
+            {stage.w > 0 && (
+              <svg className="pointer-events-none absolute inset-0 overflow-visible" width={stage.w} height={stage.h} aria-hidden>
+                <defs>
+                  <linearGradient id={`${baseId}s`} x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0" stopColor="#8ee65a" stopOpacity="0.3" />
+                    <stop offset="0.5" stopColor="#b8ff86" stopOpacity="0.85" />
+                    <stop offset="1" stopColor="#8ee65a" stopOpacity="0.3" />
+                  </linearGradient>
+                  <GlowFilter id={`${baseId}f`} blur={3} />
+                </defs>
+                <path d={basePath(stage.w, stage.h)} fill="#06180e" fillOpacity="0.55" />
+                <motion.path
+                  d={basePath(stage.w, stage.h)}
+                  fill="none"
+                  stroke={`url(#${baseId}s)`}
+                  strokeWidth="1.5"
+                  filter={`url(#${baseId}f)`}
+                  initial={{ pathLength: 0, opacity: 0 }}
+                  whileInView={{ pathLength: 1, opacity: 1 }}
+                  viewport={inView}
+                  transition={{ duration: 1.8, ease: 'easeInOut' }}
+                />
+              </svg>
+            )}
+
+            <div className="relative z-10 grid grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] gap-7">
+              {left}
+              {right}
+            </div>
+
+            {dock({ left: 0, top: 0 }, 0.2, -12, (
+              <RoundButton label="Add">
+                <Plus className="h-6 w-6" />
+              </RoundButton>
+            ))}
+            {dock({ left: TAB.x, top: 0 }, 0.25, -16, <AboutTab />)}
+            {stage.w > 0 &&
+              bottomSlots(stage.w).map((s, i) =>
+                dock(
+                  { left: s.cx - s.w / 2, bottom: (PILL.h - s.h) / 2 },
+                  0.8 + i * 0.1,
+                  14,
+                  s.key === 'scroll' ? <ScrollCue /> : <SlotButton label={s.key === 'logout' ? 'Logout' : 'Accounting'} />,
+                  s.key,
+                ),
+              )}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-6">
+            <div className="flex items-center gap-3">
+              <RoundButton label="Add">
+                <Plus className="h-6 w-6" />
+              </RoundButton>
+              <AboutTab />
+            </div>
+            {left}
+            {right}
+            <div className="flex flex-wrap justify-center gap-3">
+              <SlotButton label="Logout" />
+              <SlotButton label="Accounting" />
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  )
 }
