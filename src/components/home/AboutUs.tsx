@@ -1,7 +1,7 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { CSSProperties, MouseEvent, ReactNode } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
-import { Leaf, ShieldCheck, Globe2, Heart, ArrowRight, ArrowDown, Plus, Bookmark } from 'lucide-react'
+import { Leaf, ShieldCheck, Globe2, Heart, ArrowRight, ArrowDown, Bookmark } from 'lucide-react'
 import './AboutUs.css'
 
 /*
@@ -303,6 +303,68 @@ function RoundButton({
     >
       {children}
     </button>
+  )
+}
+
+/** Wisp's API, from ./wisp/wispScene (loaded on demand, so three's extras stay out of the main bundle). */
+type WispApi = { poke: () => void; start: () => void; stop: () => void; dispose: () => void }
+
+/**
+ * Wisp, the flame-spirit mascot, floating at the top-left of the section (where the "+" was).
+ * No frame: it is drawn on a transparent canvas. The 3D scene and its 4 MB model load only when
+ * the section comes near the screen and render only while on screen with the tab visible.
+ * Clicking Wisp makes it happy; its eyes follow the cursor anywhere on the page.
+ */
+function Wisp({ w, h, className = '' }: { w: number; h: number; className?: string }) {
+  const holder = useRef<HTMLDivElement>(null)
+  const api = useRef<WispApi | null>(null)
+  const [ready, setReady] = useState(false)
+
+  useEffect(() => {
+    const el = holder.current
+    if (!el) return
+    let cancelled = false
+    let visible = false
+    const sync = () => {
+      if (!api.current) return
+      if (visible && !document.hidden) api.current.start()
+      else api.current.stop()
+    }
+    const io = new IntersectionObserver(
+      ([e]) => {
+        visible = e.isIntersecting
+        if (visible && !api.current) {
+          import('./wisp/wispScene').then(({ createWisp }) => {
+            if (cancelled || api.current) return
+            api.current = createWisp(el, { onReady: () => !cancelled && setReady(true) }) as WispApi
+            sync()
+          })
+        }
+        sync()
+      },
+      { rootMargin: '200px' },
+    )
+    io.observe(el)
+    document.addEventListener('visibilitychange', sync)
+    return () => {
+      cancelled = true
+      io.disconnect()
+      document.removeEventListener('visibilitychange', sync)
+      api.current?.dispose()
+      api.current = null
+    }
+  }, [])
+
+  return (
+    <div
+      ref={holder}
+      role="img"
+      aria-label="Wisp, the Green World spirit"
+      title="Click Wisp to say hi"
+      onClick={() => api.current?.poke()}
+      className={`cursor-pointer transition-opacity duration-700 ${ready ? 'opacity-100' : 'opacity-0'} ${className}`}
+      style={{ width: w, height: h }}
+    />
   )
 }
 
@@ -915,11 +977,7 @@ export default function AboutUs() {
                       <RightCard stepped={g.step}>{rightContent}</RightCard>
                     </motion.div>
 
-                    {dock({ left: 1, top: 10 }, 0.2, -12, (
-                      <RoundButton label="Add">
-                        <Plus className="h-6 w-6" />
-                      </RoundButton>
-                    ), 'plus')}
+                    {dock({ left: -86, top: -12 }, 0.2, -12, <Wisp w={180} h={216} />, 'wisp')}
                     {dock({ left: TAB_WIDE.x, top: TAB_WIDE.y }, 0.25, -16, <AboutTab w={TAB_WIDE.w} h={TAB_WIDE.h} />, 'tab')}
                     {dock({ left: g.logoutX, top: g.rowY }, 0.8, 10, <SlotButton label="Logout" width={g.slotW} />, 'logout')}
                     {dock({ left: g.accountingX, top: g.rowY }, 0.9, 10, <SlotButton label="Accounting" width={g.slotW} />, 'accounting')}
@@ -933,9 +991,7 @@ export default function AboutUs() {
         ) : (
           <div className="flex flex-col gap-6">
             <div className="flex items-center gap-3">
-              <RoundButton label="Add">
-                <Plus className="h-6 w-6" />
-              </RoundButton>
+              <Wisp w={84} h={100} className="-my-4 shrink-0" />
               <AboutTab />
             </div>
             {left}
