@@ -536,7 +536,7 @@ function spawnGlyph(kind, color = '#bfe0ff') {
    gx/gy: where the eyes look on their own (blended in by gaze) */
 const MOODS = {
   idle:        { eyes: {},                       pop: .5, glow: '#7fb0ff', gem: '#8f6cff' },
-  happy:       { eyes: { Happy: 1 },             pop: 1.3, bob: .11, speed: 2.1, flame: 1.12, flicker: 1.3, sparkle: 3, glyph: '!', every: .55, glow: '#b9a2ff', gem: '#d49bff' },
+  happy:       { eyes: { Happy: 1 },             pop: 1.3, bob: .11, speed: 2.1, flame: 1.12, flicker: 1.3, sparkle: 3, glow: '#b9a2ff', gem: '#d49bff' },
   thinking:    { eyes: { Flat: .45 },            pop: .4, tilt: .24, nod: -.12, speed: .7, haloTilt: .2, track: .25, gaze: .85, gx: .8, gy: .9, glyph: '?', every: 1.4, glow: '#8fd3ff', gem: '#8fd3ff' },
   confused:    { eyes: { Flat: 1 },              pop: .6, tilt: -.24, haloTilt: -.26, wobble: 1, track: .5, glyph: 'spiral', every: 1.8, glow: '#a08cff', gem: '#b39bff' },
   listening:   { eyes: { Wide: .3 },             pop: .5, tilt: -.17, nod: .06, lean: .07, track: 1.2, glow: '#7fffd0', gem: '#7fffd0' },
