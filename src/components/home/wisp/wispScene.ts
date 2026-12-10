@@ -53,6 +53,19 @@ const side = new THREE.DirectionalLight(0x9a6bff, 1.4); side.position.set(3.5, 0
 
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, format: THREE.RGBAFormat }));
 composer.addPass(new RenderPass(scene, camera));
+/* safety net: a pixel that comes out NaN or infinite (a rounding slip on some GPUs) would be smeared by the bloom
+   into a bright box around Wisp, so such pixels are dropped, and brightness is capped before the bloom so no
+   spike (stacked sparkles, a stray value) can flood the glow into a box either */
+composer.addPass(new ShaderPass({
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+    void main(){
+      vec4 c=texture2D(tDiffuse,vUv);
+      if(any(isnan(c))||any(isinf(c))) c=vec4(0.);
+      gl_FragColor=clamp(c,0.,3.);   // Wisp's brightest parts (halo, sparkles) stay under 3
+    }`,
+}));
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.6, 0.3, 1.0);   // only HDR things (halo, sparkles) bloom
 composer.addPass(bloom);
 /* transparent canvas: glow adds light but must not make the background opaque, so every additive
@@ -75,6 +88,8 @@ const alphaPass = new ShaderPass({
   fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uFade; varying vec2 vUv;
     void main(){
       vec4 c=texture2D(tDiffuse,vUv);
+      if(any(isnan(c))||any(isinf(c))) c=vec4(0.);
+      c=clamp(c,0.,1.);
       float glow=clamp((max(max(c.r,c.g),c.b)-.01)/.99,0.,1.);
       float a=clamp(max(c.a,glow),0.,1.);
       vec2 e=smoothstep(vec2(0.),uFade,vUv)*smoothstep(vec2(0.),uFade,1.-vUv);
@@ -200,7 +215,7 @@ function flameMaterial(yMin, yMax) {
         // bright core hugging the face
         float core=smoothstep(.35,0.,h)*smoothstep(-.1,.35,vObj.z);
         col=mix(col,uC0,core*.3);
-        float fres=pow(1.-abs(dot(normalize(vN),normalize(vV))),2.4);
+        float fres=pow(max(1.-abs(dot(normalize(vN),normalize(vV))),0.),2.4);
         col+=fres*vec3(.55,.8,1.)*.45;
         col=mix(col,uTint*(.55+.6*h),uTintAmt);
         // translucent energy: see-through body, denser glowing rim
@@ -220,7 +235,7 @@ function auraMaterial(yMin, yMax) {
       uniform float uTime,uIntensity,uTintAmt; uniform vec3 uTint;
       varying vec3 vObj,vN,vV; varying float vH;
       void main(){
-        float fres=pow(1.-abs(dot(normalize(vN),normalize(vV))),1.6);
+        float fres=pow(max(1.-abs(dot(normalize(vN),normalize(vV))),0.),1.6);
         float n=snoise(vObj*vec3(4.,1.6,4.)+vec3(0.,-uTime*1.8,0.))*.5+.5;   // tongues racing upward
         float a=fres*smoothstep(.35,.85,n)*(.45+.55*vH);
         vec3 col=ramp(clamp(vH*1.1+.1,0.,1.))*1.1;
@@ -256,7 +271,7 @@ function tailMaterial() {
       void main(){
         float n=snoise(vObj*vec3(1.6,1.,1.6)+vec3(0.,uTime*.5,0.))*.5+.5;   // soft, slow glow drift
         vec3 col=ramp(clamp(vT+(n-.5)*.08,0.,1.));
-        float fres=pow(1.-abs(dot(normalize(vN),normalize(vV))),2.);
+        float fres=pow(max(1.-abs(dot(normalize(vN),normalize(vV))),0.),2.);
         col+=fres*vec3(.5,.8,1.)*.4;
         col=mix(col,uTint,uTintAmt*.8);
         float a=(.78+.18*fres)*(1.-smoothstep(.8,1.,vT)*.6);
@@ -272,7 +287,7 @@ function tailAuraMaterial() {
     fragmentShader: NOISE + RAMP + /* glsl */`
       uniform float uTime,uIntensity; varying vec3 vObj,vN,vV; varying float vT;
       void main(){
-        float fres=pow(1.-abs(dot(normalize(vN),normalize(vV))),1.5);
+        float fres=pow(max(1.-abs(dot(normalize(vN),normalize(vV))),0.),1.5);
         float n=snoise(vObj*vec3(5.,2.,5.)+vec3(0.,uTime*1.6,0.))*.5+.5;
         float a=fres*smoothstep(.3,.8,n)*(1.-vT*.5);
         gl_FragColor=vec4(ramp(vT)*a*.7*uIntensity,1.);
@@ -325,7 +340,7 @@ function clothMaterial({ hem = 0, stars = 1, sway = 1, blot = 1, pal = ['#100634
           float facing=max(dot(N,V),0.);
           col=mix(uShadow,uMid,wrap);
           col=mix(col,uShadow*.7,pow(facing,3.)*.35);
-          float sheen=pow(1.-facing,2.2);
+          float sheen=pow(max(1.-facing,0.),2.2);
           col+=uHi*sheen*(.35+.65*wrap)*.75;
           col*=1.+(hash13(floor(vObj*260.))-.5)*.06;    // fine pile grain
         }
@@ -339,7 +354,7 @@ function clothMaterial({ hem = 0, stars = 1, sway = 1, blot = 1, pal = ['#100634
         float star=step(.965,r)*smoothstep(.22,0.,d)*(.5+.5*sin(uTime*2.5+r*70.));
         col+=star*vec3(.85,.9,1.)*(.25+dark)*uStars*.9;
         // violet rim
-        float rim=pow(1.-max(dot(N,V),0.),3.);
+        float rim=pow(max(1.-max(dot(N,V),0.),0.),3.);
         col+=rim*vec3(.4,.3,.95)*.35*(1.-uVelvet);
         // hem dissolves into cyan flame
         float fl=snoise(vObj*vec3(6.,3.,6.)+vec3(0.,-uTime*1.3,0.));
@@ -407,7 +422,7 @@ new GLTFLoader().load(glb, (gltf) => {
   get('Face').material = new THREE.ShaderMaterial({   // ink-black face: faint violet rim + one soft highlight
     vertexShader: `varying vec3 vN,vV; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=-mv.xyz; gl_Position=projectionMatrix*mv; }`,
     fragmentShader: `varying vec3 vN,vV; void main(){ vec3 N=normalize(vN), V=normalize(vV);
-      float rim=pow(1.-max(dot(N,V),0.),3.);
+      float rim=pow(max(1.-max(dot(N,V),0.),0.),3.);
       float spec=pow(max(dot(reflect(-normalize(vec3(-.5,.7,.6)),N),V),0.),60.);
       vec3 col=vec3(.008,.006,.02)+rim*vec3(.07,.05,.18)+spec*vec3(.35,.35,.45);
       gl_FragColor=vec4(col,1.); }`,
