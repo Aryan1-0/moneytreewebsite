@@ -389,7 +389,8 @@ const glowPlane = new THREE.Mesh(
       void main(){ float r=length(vUv-.5)*2.; float a=smoothstep(1.,0.,r); a*=a; gl_FragColor=vec4(uColor*a*uStrength,1.); }`,
   }));
 glowPlane.rotation.x = -Math.PI / 2; glowPlane.position.y = -1.45; glowPlane.scale.set(1.0, 0.5, 1);
-scene.add(glowPlane);
+// the floor glow (the blue oval "shadow" under the tail) is left out on the website: Wisp floats with no shadow
+// scene.add(glowPlane);
 
 function starTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
