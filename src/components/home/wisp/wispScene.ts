@@ -29,7 +29,7 @@ let bleedX = 0.6, bleedY = 0.6;   // how far the canvas reaches past the box, as
 let disposed = false, running = false, raf = 0;
 
 /* ================================================================== renderer */
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, premultipliedAlpha: false, powerPreference: 'low-power' });
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
 renderer.setClearColor(0x000000, 0);   // transparent: Wisp floats over the page
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -79,9 +79,11 @@ const keepAlpha = (m) => {
 };
 keepAlpha(bloom.blendMaterial);
 composer.addPass(new OutputPass());
-/* last step: turn the frame into straight alpha for the page. Wisp's pixels keep their own alpha; light that
-   bloom spread onto empty space becomes a soft, see-through glow (alpha from its brightness); and the outer
-   part of the bleed fades to nothing, so no edge of the canvas can ever show */
+/* last step: hand the page a frame in the standard premultiplied form (no colour brighter than its opacity).
+   Wisp's pixels keep their own alpha; light that bloom spread onto empty space gets an alpha equal to its
+   brightness, so it is a soft, see-through glow; and the outer part of the canvas fades to nothing, so no edge
+   can show. Colour is never divided by alpha: a faint glow stays faint however the browser composites the
+   canvas (a straight-alpha frame read as premultiplied is what drew a milky box around Wisp in Chrome) */
 const alphaPass = new ShaderPass({
   uniforms: { tDiffuse: { value: null }, uFade: { value: new THREE.Vector2(0.2, 0.2) } },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
@@ -90,10 +92,10 @@ const alphaPass = new ShaderPass({
       vec4 c=texture2D(tDiffuse,vUv);
       if(any(isnan(c))||any(isinf(c))) c=vec4(0.);
       c=clamp(c,0.,1.);
-      float glow=clamp((max(max(c.r,c.g),c.b)-.01)/.99,0.,1.);
-      float a=clamp(max(c.a,glow),0.,1.);
+      float a=max(c.a,max(max(c.r,c.g),c.b));
       vec2 e=smoothstep(vec2(0.),uFade,vUv)*smoothstep(vec2(0.),uFade,1.-vUv);
-      gl_FragColor=vec4(a>.001?min(c.rgb/a,vec3(1.)):vec3(0.),a*e.x*e.y);
+      float f=e.x*e.y;
+      gl_FragColor=vec4(c.rgb*f,a*f);
     }`,
 });
 composer.addPass(alphaPass);
