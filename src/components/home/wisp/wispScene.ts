@@ -66,7 +66,7 @@ composer.addPass(new ShaderPass({
       gl_FragColor=clamp(c,0.,3.);   // Wisp's brightest parts (halo, sparkles) stay under 3
     }`,
 }));
-const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.6, 0.3, 1.0);   // only HDR things (halo, sparkles) bloom
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.6, 0.3, 1.0);   // only HDR things (sparkles) bloom
 composer.addPass(bloom);
 /* transparent canvas: glow adds light but must not make the background opaque, so every additive
    blend (the bloom composite and Wisp's own glowing materials) leaves the alpha channel alone */
@@ -127,7 +127,7 @@ function resize() {
   Object.assign(renderer.domElement.style, { left: `${(boxW - w) / 2}px`, top: `${(boxH - h) / 2}px`, width: `${w}px`, height: `${h}px` });
   // fade only within the extra canvas, never over Wisp
   alphaPass.uniforms.uFade.value.set(Math.max(0.02, bleedX / (1 + 2 * bleedX) * 0.85), Math.max(0.02, bleedY / (1 + 2 * bleedY) * 0.85));
-  renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(w, h);
+  renderer.setSize(w, h, false); composer.setSize(w, h);   // sizes the bloom too, at full device resolution
   camera.aspect = w / h;
   fit();
 }
@@ -433,7 +433,8 @@ new GLTFLoader().load(glb, (gltf) => {
   const eyeM = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.95, 0.97, 0.98) });
   eyes = [get('EyeL'), get('EyeR')]; eyes.forEach((e) => (e.material = eyeM)); faceMesh = get('Face');
   halo = get('Halo');
-  halo.material = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 1.45, 1.7), transparent: true });
+  // website: the ring is kept just under the bloom threshold (luminance < 1), so it shows with no glow around it
+  halo.material = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.82, 0.99, 1.16), transparent: true });
 
   const tm = tailMaterial(), ta = tailAuraMaterial();
   const tails = ['Tail'].map(get);
