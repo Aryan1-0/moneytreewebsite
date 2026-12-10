@@ -13,21 +13,29 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-type WispOptions = { glb?: string; aim?: [number, number, number]; distance?: number; onReady?: () => void }
+/**
+ * container: the box Wisp should fill (flame tip to tail tip, with a little air).
+ * canvas: the transparent canvas's size in px, centred on that box and larger than it, so the glow fades
+ *   out on the page instead of being cut off by a canvas edge (the canvas ignores the pointer).
+ *   Without it the canvas reaches 60% of the box's size past every side.
+ */
+type WispOptions = { glb?: string; canvas?: [number, number]; onReady?: () => void }
 export function createWisp(container: HTMLElement, opts: WispOptions = {}) {
-const { glb = '/wisp/wisp.glb', aim = [0, 0.9, 0], distance = 11, onReady } = opts;
+const { glb = '/wisp/wisp.glb', canvas: canvasSize, onReady } = opts;
+let bleedX = 0.6, bleedY = 0.6;   // how far the canvas reaches past the box, as a fraction of its size
 let disposed = false, running = false, raf = 0;
 
 /* ================================================================== renderer */
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, premultipliedAlpha: false, powerPreference: 'low-power' });
 renderer.setClearColor(0x000000, 0);   // transparent: Wisp floats over the page
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.domElement.style.display = 'block';
-renderer.domElement.style.width = '100%';
-renderer.domElement.style.height = '100%';
+// the canvas is larger than the container and centred on it (sized in resize), and lets clicks through to the page
+if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
+Object.assign(renderer.domElement.style, { position: 'absolute', display: 'block', pointerEvents: 'none', background: 'transparent' });
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -35,14 +43,15 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
 const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 100);
-const LOOK = new THREE.Vector3(...aim);
-camera.position.set(0, LOOK.y + 0.2, distance); camera.lookAt(LOOK);
+scene.background = null;
+const LOOK = new THREE.Vector3(0, 0.9, 0);
+camera.position.set(0, 1.1, 11); camera.lookAt(LOOK);
 scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x2a2140, 0.8));
 const key = new THREE.DirectionalLight(0xfff4ff, 2); key.position.set(-2.5, 3.5, 3); scene.add(key);
 const rim = new THREE.DirectionalLight(0x7fe0ff, 2.6); rim.position.set(1.5, 2.5, -3.5); scene.add(rim);   // cyan rim from behind
 const side = new THREE.DirectionalLight(0x9a6bff, 1.4); side.position.set(3.5, 0.5, 1); scene.add(side); // violet side light
 
-const composer = new EffectComposer(renderer);
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, format: THREE.RGBAFormat }));
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.6, 0.3, 1.0);   // only HDR things (halo, sparkles) bloom
 composer.addPass(bloom);
@@ -57,12 +66,53 @@ const keepAlpha = (m) => {
 };
 keepAlpha(bloom.blendMaterial);
 composer.addPass(new OutputPass());
+/* last step: turn the frame into straight alpha for the page. Wisp's pixels keep their own alpha; light that
+   bloom spread onto empty space becomes a soft, see-through glow (alpha from its brightness); and the outer
+   part of the bleed fades to nothing, so no edge of the canvas can ever show */
+const alphaPass = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, uFade: { value: new THREE.Vector2(0.2, 0.2) } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uFade; varying vec2 vUv;
+    void main(){
+      vec4 c=texture2D(tDiffuse,vUv);
+      float glow=clamp((max(max(c.r,c.g),c.b)-.01)/.99,0.,1.);
+      float a=clamp(max(c.a,glow),0.,1.);
+      vec2 e=smoothstep(vec2(0.),uFade,vUv)*smoothstep(vec2(0.),uFade,1.-vUv);
+      gl_FragColor=vec4(a>.001?min(c.rgb/a,vec3(1.)):vec3(0.),a*e.x*e.y);
+    }`,
+});
+composer.addPass(alphaPass);
 
+
+/* frame the camera so the whole character (flame tip to tail tip, plus air for its float and flicker)
+   fills the container, whatever its aspect; the bleed around it is extra canvas for the glow */
+let box = null, boxW = 0, boxH = 0;
+const _fc = new THREE.Vector3(), _fs = new THREE.Vector3();
+function fit() {
+  if (!boxW || !boxH) return;
+  const air = 1.08;
+  const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / (1 + 2 * bleedY);   // half-height of the container, per unit depth
+  if (box) { box.getCenter(_fc); box.getSize(_fs); } else { _fc.set(0, 0.9, 0); _fs.set(2.4, 5, 1.2); }
+  const dV = (_fs.y / 2) * air / tanV;
+  const dH = (_fs.x / 2) * air / (tanV * (boxW / boxH));
+  const d = Math.max(dV, dH) + _fs.z / 2;
+  LOOK.copy(_fc);
+  camera.position.set(_fc.x, _fc.y + d * 0.015, _fc.z + d); camera.lookAt(LOOK);
+  camera.updateProjectionMatrix();
+}
 function resize() {
-  const w = Math.max(1, container.clientWidth), h = Math.max(1, container.clientHeight);
+  const r = container.getBoundingClientRect();
+  boxW = r.width; boxH = r.height;
+  if (!boxW || !boxH) return;
+  const w = Math.round(canvasSize ? Math.max(canvasSize[0], boxW) : boxW * 2.2);
+  const h = Math.round(canvasSize ? Math.max(canvasSize[1], boxH) : boxH * 2.2);
+  bleedX = (w / boxW - 1) / 2; bleedY = (h / boxH - 1) / 2;
+  Object.assign(renderer.domElement.style, { left: `${(boxW - w) / 2}px`, top: `${(boxH - h) / 2}px`, width: `${w}px`, height: `${h}px` });
+  // fade only within the extra canvas, never over Wisp
+  alphaPass.uniforms.uFade.value.set(Math.max(0.02, bleedX / (1 + 2 * bleedX) * 0.85), Math.max(0.02, bleedY / (1 + 2 * bleedY) * 0.85));
   renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(w, h);
   camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+  fit();
 }
 const ro = new ResizeObserver(resize); ro.observe(container); resize();
 
@@ -374,6 +424,9 @@ new GLTFLoader().load(glb, (gltf) => {
   // regroup into the rig (attach keeps world transforms). The loop is already animating the rig, so put it
   // back to neutral first, or the current head turn gets baked into the face and eyes as a permanent offset.
   for (const o of [body, headPivot, tailPivot]) { o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); }
+  // also take out the float height: the face and eyes must land at the same head-local spot on every load,
+  // or FACE_C (the point the eyes orbit) is off-centre and the eyes sink into the face as they move
+  root.position.set(0, 0.12, 0); root.rotation.set(0, 0, 0); root.scale.set(1, 1, 1);   // the float's rest height
   root.updateMatrixWorld(true); body.updateMatrixWorld(true);
   ['SpiritHead', 'Face', 'EyeL', 'EyeR', 'Halo'].forEach((n) => headPivot.attach(get(n)));
   tails.forEach((t) => tailPivot.attach(t));
@@ -393,6 +446,12 @@ new GLTFLoader().load(glb, (gltf) => {
       root.add(sp); floatStars.push(sp);
     });
   scene.traverse((o) => keepAlpha(o.material));
+  // the character's extent, for framing: its meshes, plus room for the bob, hops and flickering flame tips
+  body.updateMatrixWorld(true);
+  box = new THREE.Box3();
+  body.traverse((o) => { if (o.isMesh) box.expandByObject(o); });
+  box.min.y -= 0.12; box.max.y += 0.3; box.min.x -= 0.1; box.max.x += 0.1;
+  fit();
   onReady?.();
   setMood('idle');
 });
@@ -489,6 +548,16 @@ const pointer = new THREE.Vector2(), look = new THREE.Vector2();
 const onMove = (e) => { pointer.set(e.clientX, e.clientY); hasPointer = true; movedAt = clock; };
 const onLeave = () => { hasPointer = false; };
 addEventListener('pointermove', onMove, { passive: true });
+const ray = new THREE.Raycaster();
+function hits(e) {
+  if (!pickables.length) return false;
+  const r = renderer.domElement.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return false;
+  ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+  return ray.intersectObjects(pickables, false).length > 0;
+}
+const onClick = (e) => { if (!disposed && hits(e)) api.poke(); };
+addEventListener('click', onClick);
 document.documentElement.addEventListener('pointerleave', onLeave);
 
 /* ================================================================== loop */
@@ -514,9 +583,11 @@ function surfaceAt(dir) {
   if (!hit) return null;
   return headPivot.worldToLocal(hit.point).distanceTo(FACE_C);
 }
+const _rest = new THREE.Vector3();
 const glance = new THREE.Vector2(), eyeLook = new THREE.Vector2(), headLook = new THREE.Vector2(), headNdc = new THREE.Vector3();
 
 function frame(now) {
+  if (!boxW || !boxH) { raf = running ? requestAnimationFrame(frame) : 0; return; }   // not laid out yet
   const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
   if (pokeUntil && clock > pokeUntil) { pokeUntil = 0; setMood(chosen); }
 
@@ -599,8 +670,14 @@ function frame(now) {
     eyeE.set(-eyeLook.y * (eyeLook.y > 0 ? 0.13 : 0.05) * open, eyeLook.x * 0.13 * open, 0); eyeQ.setFromEuler(eyeE);
     const dir = eyeOut.copy(e.userData.p0).sub(FACE_C).normalize().applyQuaternion(eyeQ);
     const r = surfaceAt(dir);                                         // where the face's real skin is in that direction
-    if (e.userData.lift === undefined) e.userData.lift = r ? e.userData.p0.distanceTo(FACE_C) - r : 0;   // eye's rest height above the skin
-    e.position.copy(FACE_C).addScaledVector(dir, (r ?? e.userData.p0.distanceTo(FACE_C)) + e.userData.lift);
+    if (e.userData.lift === undefined) {
+      // the eye's rest height above the skin: measured along its REST direction (not wherever it is glancing
+      // on its first frame) and only from a real hit, so both eyes sit on the face exactly as modelled
+      const rest = _rest.copy(e.userData.p0).sub(FACE_C).normalize();
+      const r0 = surfaceAt(rest);
+      if (r0 != null) e.userData.lift = e.userData.p0.distanceTo(FACE_C) - r0;
+    }
+    e.position.copy(FACE_C).addScaledVector(dir, r != null && e.userData.lift !== undefined ? r + e.userData.lift : e.userData.p0.distanceTo(FACE_C));
     e.quaternion.copy(eyeQ).multiply(e.userData.q0);
     const d = e.morphTargetDictionary, inf = e.morphTargetInfluences; if (!d) continue;
     inf[d.Happy] = cur.Happy; inf[d.Wide] = cur.Wide; inf[d.Flat] = cur.Flat;
@@ -633,7 +710,7 @@ function frame(now) {
 function start() { if (disposed || running) return; running = true; last = performance.now(); raf = requestAnimationFrame(frame); }
 function stop() { running = false; cancelAnimationFrame(raf); raf = 0; }
 
-return {
+const api = {
   moods: Object.keys(MOODS),
   setMood: (name) => {
     if (!MOODS[name]) throw new Error(`Unknown mood "${name}". Use one of: ${Object.keys(MOODS).join(', ')}`);
@@ -642,9 +719,11 @@ return {
   poke: () => { setMood('happy'); pokeUntil = clock + 1.8; for (let i = 0; i < 3; i++) setTimeout(() => !disposed && spawnGlyph('✦', '#d9ccff'), i * 120); },
   start,
   stop,
+  _debug: { scene, camera, renderer, composer, get eyes() { return eyes; }, get face() { return faceMesh; }, headPivot },
   dispose: () => {
     disposed = true; stop(); ro.disconnect();
     removeEventListener('pointermove', onMove);
+    removeEventListener('click', onClick);
     document.documentElement.removeEventListener('pointerleave', onLeave);
     scene.traverse((o) => { o.geometry?.dispose?.(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach((x) => { x.map?.dispose?.(); x.dispose?.(); }); });
     scene.environment?.dispose?.(); scene.background?.dispose?.(); pmrem.dispose();
@@ -652,4 +731,5 @@ return {
     renderer.domElement.remove();
   },
 };
+return api;
 }
