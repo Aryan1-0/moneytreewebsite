@@ -13,6 +13,8 @@ import { useAuth } from './lib/auth'
 
 // three.js is heavy — only load it when someone opens the Garden page.
 const Garden = lazy(() => import('./pages/Garden'))
+// Design preview page — only exists in local development, never on the live site.
+const JoinExamples = import.meta.env.DEV ? lazy(() => import('./pages/JoinExamples')) : null
 
 function RequireAuth({ children }: { children: JSX.Element }) {
   const { isAuthed } = useAuth()
@@ -36,6 +38,16 @@ export default function App() {
       <ScrollToTop />
       <Routes>
         <Route path="/" element={<Home />} />
+        {JoinExamples && (
+          <Route
+            path="/examples/join"
+            element={
+              <Suspense fallback={null}>
+                <JoinExamples />
+              </Suspense>
+            }
+          />
+        )}
         <Route
           path="/garden"
           element={
