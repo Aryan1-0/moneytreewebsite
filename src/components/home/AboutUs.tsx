@@ -597,11 +597,16 @@ function GlassPanel({ w, h, children }: { w: number; h: number; children: ReactN
   const glass = glassPanelPath(w, h)
   const c = 52
   const t = 10 // facet thickness
-  const trFacet = `M ${w - c - 118} 0 L ${w - c - 106} ${t} L ${w - c - 4} ${t} L ${w - t} ${c + 4} L ${w - t} ${c + 74} L ${w} ${c + 86} L ${w} ${c} L ${w - c} 0 Z`
-  const brFacet = `M ${w - c - 118} ${h} L ${w - c - 106} ${h - t} L ${w - c - 4} ${h - t} L ${w - t} ${h - c - 4} L ${w - t} ${h - c - 74} L ${w} ${h - c - 86} L ${w} ${h - c} L ${w - c} ${h} Z`
-  const trLine = `M ${w - c - 60} ${t + 8} L ${w - c + 2} ${t + 8} L ${w - t - 8} ${c + 2} L ${w - t - 8} ${c + 40}`
-  const brLine = `M ${w - c - 60} ${h - t - 8} L ${w - c + 2} ${h - t - 8} L ${w - t - 8} ${h - c - 2} L ${w - t - 8} ${h - c - 40}`
-  const tlLine = `M 9 70 L 9 23 L 23 9 L 90 9`
+  const li = 18 // inner line: this far inside the glass edge, on the straight parts and the slants alike
+  // A line `d` inside a 45° cut meets the straight edges `d·(√2 − 1)` before the cut's own corner,
+  // so every inner line stays parallel to the edge, the same distance in, all the way round.
+  const q = (d: number) => +(d * (Math.SQRT2 - 1)).toFixed(2)
+  const trFacet = `M ${w - c - 118} 0 L ${w - c - 106} ${t} L ${w - c - q(t)} ${t} L ${w - t} ${c + q(t)} L ${w - t} ${c + 74} L ${w} ${c + 86} L ${w} ${c} L ${w - c} 0 Z`
+  const brFacet = `M ${w - c - 118} ${h} L ${w - c - 106} ${h - t} L ${w - c - q(t)} ${h - t} L ${w - t} ${h - c - q(t)} L ${w - t} ${h - c - 74} L ${w} ${h - c - 86} L ${w} ${h - c} L ${w - c} ${h} Z`
+  const trLine = `M ${w - c - 60} ${li} L ${w - c - q(li)} ${li} L ${w - li} ${c + q(li)} L ${w - li} ${c + 40}`
+  const brLine = `M ${w - c - 60} ${h - li} L ${w - c - q(li)} ${h - li} L ${w - li} ${h - c - q(li)} L ${w - li} ${h - c - 40}`
+  // top-left: 9 px inside the small 17 px cut
+  const tlLine = `M 9 70 L 9 ${17 + q(9)} L ${17 + q(9)} 9 L 90 9`
   return (
     <div className="relative h-full w-full">
       <svg className="pointer-events-none absolute inset-0 overflow-visible" width={w} height={h} aria-hidden>
