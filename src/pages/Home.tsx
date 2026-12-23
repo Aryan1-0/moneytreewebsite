@@ -11,7 +11,9 @@ import HowItWorks from '../components/home/HowItWorks'
 import Tokenomics from '../components/home/Tokenomics'
 // The old "Plant your first tree today" call to action, replaced by JoinTheChange. Kept — swap back if needed.
 // import CTA from '../components/home/CTA'
-import JoinTheChange from '../components/home/JoinTheChange'
+// The earlier forest version, replaced by WispInvites. Kept — swap back if needed.
+// import JoinTheChange from '../components/home/JoinTheChange'
+import WispInvites from '../components/home/join/WispInvites'
 
 export default function Home() {
   return (
@@ -26,7 +28,8 @@ export default function Home() {
         <HowItWorks />
         <Tokenomics />
         {/* <CTA /> */}
-        <JoinTheChange />
+        {/* <JoinTheChange /> */}
+        <WispInvites />
       </main>
       <Footer />
     </div>
