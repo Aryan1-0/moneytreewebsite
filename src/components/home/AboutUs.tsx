@@ -605,8 +605,8 @@ function GlassPanel({ w, h, children }: { w: number; h: number; children: ReactN
   const brFacet = `M ${w - c - 118} ${h} L ${w - c - 106} ${h - t} L ${w - c - q(t)} ${h - t} L ${w - t} ${h - c - q(t)} L ${w - t} ${h - c - 74} L ${w} ${h - c - 86} L ${w} ${h - c} L ${w - c} ${h} Z`
   const trLine = `M ${w - c - 60} ${li} L ${w - c - q(li)} ${li} L ${w - li} ${c + q(li)} L ${w - li} ${c + 40}`
   const brLine = `M ${w - c - 60} ${h - li} L ${w - c - q(li)} ${h - li} L ${w - li} ${h - c - q(li)} L ${w - li} ${h - c - 40}`
-  // top-left: 9 px inside the small 17 px cut
-  const tlLine = `M 9 70 L 9 ${17 + q(9)} L ${17 + q(9)} 9 L 90 9`
+  // top-left: 9 px inside the small 17 px cut; both ends turn out at 45° and meet the border
+  const tlLine = `M 0 79 L 9 70 L 9 ${17 + q(9)} L ${17 + q(9)} 9 L 90 9 L 99 0`
   return (
     <div className="relative h-full w-full">
       <svg className="pointer-events-none absolute inset-0 overflow-visible" width={w} height={h} aria-hidden>
