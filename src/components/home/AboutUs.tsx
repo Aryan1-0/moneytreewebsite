@@ -639,7 +639,8 @@ function GlassPanel({ w, h, children }: { w: number; h: number; children: ReactN
           <path d={tlLine} />
         </g>
         <path d={glass} fill="none" stroke={`url(#${id}ge)`} strokeWidth="1.5" strokeLinejoin="round" />
-        <path d={`M 21 1 L ${w - c - 130} 1`} stroke="#d9fff1" strokeOpacity="0.35" strokeWidth="1" />
+        {/* catch-light: sits on the border itself, round the top-left cut to where the facet starts */}
+        <path d={`M 0 17 L 17 0 L ${w - c - 118} 0`} fill="none" stroke="#d9fff1" strokeOpacity="0.35" strokeWidth="1" strokeLinejoin="round" />
       </svg>
       <div className="relative flex h-full flex-col">{children}</div>
     </div>
