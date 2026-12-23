@@ -9,7 +9,9 @@ import ExploreNetwork from '../components/home/ExploreNetwork'
 import Features from '../components/home/Features'
 import HowItWorks from '../components/home/HowItWorks'
 import Tokenomics from '../components/home/Tokenomics'
-import CTA from '../components/home/CTA'
+// The old "Plant your first tree today" call to action, replaced by JoinTheChange. Kept — swap back if needed.
+// import CTA from '../components/home/CTA'
+import JoinTheChange from '../components/home/JoinTheChange'
 
 export default function Home() {
   return (
@@ -23,7 +25,8 @@ export default function Home() {
         <Features />
         <HowItWorks />
         <Tokenomics />
-        <CTA />
+        {/* <CTA /> */}
+        <JoinTheChange />
       </main>
       <Footer />
     </div>
