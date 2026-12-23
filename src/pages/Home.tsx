@@ -13,7 +13,8 @@ import Tokenomics from '../components/home/Tokenomics'
 // import CTA from '../components/home/CTA'
 // The earlier forest version, replaced by WispInvites. Kept — swap back if needed.
 // import JoinTheChange from '../components/home/JoinTheChange'
-import WispInvites from '../components/home/join/WispInvites'
+// V1 "Wisp invites you" / V2 "Wisp's garden", with a switch to compare them
+import WispChoice from '../components/home/join/WispChoice'
 
 export default function Home() {
   return (
@@ -29,7 +30,7 @@ export default function Home() {
         <Tokenomics />
         {/* <CTA /> */}
         {/* <JoinTheChange /> */}
-        <WispInvites />
+        <WispChoice />
       </main>
       <Footer />
     </div>
